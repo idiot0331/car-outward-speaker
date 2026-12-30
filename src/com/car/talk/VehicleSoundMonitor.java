@@ -214,6 +214,8 @@ public final class VehicleSoundMonitor {
                 }
                 /* 档位音效：稳定档位变化（1s 去抖）且该档位独立开关打开时触发。 */
                 GearStateMachine.Step gs = gearMachine.offer(now - t0, gr, s.powerStable);
+                /* 先保存上一档位再更新：否则 prevGear 永远等于 gs.stable，退出档位停止事件永不触发。 */
+                String prevGear = lastGear;
                 lastGear = gs.stable;
                 lastGearRaw = gr == null ? "" : gr;
                 if (gs.changed && !gs.baseline) {
@@ -221,7 +223,6 @@ public final class VehicleSoundMonitor {
                             + " held=" + gs.heldMs + "ms");
                 }
                 /* 退出档位：停止正在播的档位音（含非循环模式的一次性 R 档音效）。 */
-                String prevGear = lastGear;
                 if (gs.changed && !gs.baseline && prevGear.length() > 0 && !prevGear.equals(gs.stable)) {
                     notifyStopGear(prevGear, l);
                 }

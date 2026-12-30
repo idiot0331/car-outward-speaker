@@ -656,6 +656,8 @@ public class TalkHost implements VehicleSoundMonitor.Listener, VehicleSoundMonit
 
     /** R 档循环开始：后台线程循环播放 vs_gear_r_id；退出 R 档/开关关闭/出错重试都由线程处理。 */
     private void startRLoop() {
+        /* 若此刻还在播一次性 R 档音效（刚进 R 时的 PLAY_GEAR），先让它停，避免两路 wave 叠着响。 */
+        if ("R".equals(vsPlayingGear)) vsCancelGear = "R";
         synchronized (rLoopLock) {
             if (rLoopRunning) return;
             rLoopRunning = true;
