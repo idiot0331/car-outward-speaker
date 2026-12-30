@@ -205,6 +205,26 @@ public class QnxClient {
         out.flush();
     }
 
+    /** 等待明文缓冲区出现两个 marker 之一（用于 wave 存活探测：ALIVE 或 DEAD 谁先到算谁）。 */
+    public boolean waitForAny(String m1, String m2, int timeoutMs) throws IOException {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        sock.setSoTimeout(600);
+        try {
+            while (System.currentTimeMillis() < deadline) {
+                String s = new String(plain.toByteArray(), StandardCharsets.ISO_8859_1);
+                if (s.contains(m1) || s.contains(m2)) return true;
+                try { pump(); }
+                catch (java.net.SocketTimeoutException e) {
+                    s = new String(plain.toByteArray(), StandardCharsets.ISO_8859_1);
+                    if (s.contains(m1) || s.contains(m2)) return true;
+                }
+            }
+            return false;
+        } finally {
+            if (sock != null && !sock.isClosed()) sock.setSoTimeout(20000);
+        }
+    }
+
     /** 持续读，直到明文缓冲出现匹配正则的内容（返回全部明文） */
     private String waitForRegex(String regex, int timeoutMs) throws IOException {
         java.util.regex.Pattern p = java.util.regex.Pattern.compile(regex);
@@ -328,10 +348,11 @@ public class QnxClient {
         int loops = Math.max(1, waitMs / 50);
         resetInput();
         sendLine(buildLoopAliveCommand(pid, n, loops));
-        if (!waitFor("CTALIVE_" + n, waitMs + 3000) && !waitFor("CTDEAD_" + n, 200))
+        String alive = "CTALIVE_" + n, dead = "CTDEAD_" + n;
+        if (!waitForAny(alive, dead, waitMs + 3000))
             throw new IOException("wave 存活探测超时");
         String s = new String(plain.toByteArray(), StandardCharsets.ISO_8859_1);
-        return s.contains("CTALIVE_" + n);
+        return s.contains(alive);
     }
 
     /** 立即终止循环中的 wave（只 kill 自己启动的 PID）。 */
