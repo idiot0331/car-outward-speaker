@@ -82,8 +82,8 @@ public class BoardActivity extends Activity {
 
         host = new TalkHost(this);
         web.addJavascriptInterface(host, TalkHost.NAME);
-        /* 车辆音效：开关开着就确保进程级监视器在跑（与 VehicleSoundService 共用单例）。 */
-        if (host.vsEnabled()) VehicleSoundMonitor.get(this, host).start(false);
+        /* 车辆音效：开关开着就确保前台服务在跑（进程被回收/重启后也能恢复监视器）。 */
+        if (host.vsEnabled()) VehicleSoundService.sync(this, true);
 
         /* 绝不在这里启动 ADB 监视器：本 ROM 每条新 adb 连接都会弹一次
            「允许USB调试」，进主界面就弹是严重 bug。监视器改为真正按下

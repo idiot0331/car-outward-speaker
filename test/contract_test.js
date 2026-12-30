@@ -77,8 +77,8 @@ check(/vs_start_id/.test(html) && /vs_stop_id/.test(html) && /vs_enabled/.test(h
 check(host.includes('K_ENABLED') && host.includes('K_START_ID') && host.includes('K_STOP_ID'),
   "TalkHost 读同一组车辆音效键名");
 check(/VehicleSoundService/.test(manifest), "Manifest 注册 VehicleSoundService");
-check(/VehicleSoundMonitor\.get/.test(board) && /VehicleSoundService/.test(board),
-  "BoardActivity 接入车辆音效监视器/服务");
+check(/VehicleSoundService\.sync/.test(board) && /VehicleSoundService/.test(board),
+  "BoardActivity 接入车辆音效前台服务");
 
 /* ---------- 4. 槽位数量三方一致（页面 / 数据层 / 状态数组长度） ---------- */
 const libSrc = fs.readFileSync(path.join(ROOT, "src/com/car/talk/SoundLib.java"), "utf8");
