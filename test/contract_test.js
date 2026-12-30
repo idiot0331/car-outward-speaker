@@ -44,7 +44,7 @@ const stateBlock = html.slice(html.indexOf("function renderState"), html.indexOf
 const used = new Set();
 (stateBlock.match(/\bst\.[a-zA-Z_]+/g) || []).forEach(s => used.add(s.slice(3)));
 
-const stateFn = host.slice(host.indexOf("private JSONObject stateJson"), host.indexOf("// 整段播放"));
+const stateFn = host.slice(host.indexOf("private JSONObject stateJson"), host.indexOf("private JSONObject doPlay"));
 const provided = new Set();
 (stateFn.match(/o\.put\("([a-zA-Z_]+)"/g) || []).forEach(s => provided.add(s.match(/"([a-zA-Z_]+)"/)[1]));
 
@@ -55,6 +55,7 @@ check(lack.length === 0, "renderState 读的字段原生都给了",
 /* ---------- 3. 嵌套对象字段（settings / avas / upload / last_run） ---------- */
 const nested = [
   ["settings", ["ball", "autostart", "theme", "mode"]],
+  ["vs", ["enabled", "start_id", "stop_id", "ignition", "running"]],
   ["avas", ["suppressed"]],
   ["upload", ["on", "url", "port", "count", "qr", "reason"]],
   ["last_run", ["label", "checksum", "ms"]],
@@ -64,6 +65,20 @@ nested.forEach(([obj, keys]) => {
                             && !stateFn.includes('"' + k + '"'));
   check(bad.length === 0, "state." + obj + " 字段齐全", bad.length ? "缺: " + bad.join(",") : keys.join("/"));
 });
+
+/* ---------- 3b. 车辆音效：页面 DOM / 接口 / 原生键名一致 ---------- */
+["vsToggle","vsStartName","vsStopName","vsStartPick","vsStopPick","vsStatus"].forEach(id => {
+  check(html.includes('id="' + id + '"'), "页面包含车辆音效元素 #" + id);
+});
+check(/openPickVs\("start"\)/.test(html) && /openPickVs\("stop"\)/.test(html),
+  "车辆音效选择按钮走 openPickVs(start/stop)");
+check(/vs_start_id/.test(html) && /vs_stop_id/.test(html) && /vs_enabled/.test(html),
+  "页面提交 vs_enabled / vs_start_id / vs_stop_id");
+check(host.includes('K_ENABLED') && host.includes('K_START_ID') && host.includes('K_STOP_ID'),
+  "TalkHost 读同一组车辆音效键名");
+check(/VehicleSoundService/.test(manifest), "Manifest 注册 VehicleSoundService");
+check(/VehicleSoundMonitor\.get/.test(board) && /VehicleSoundService/.test(board),
+  "BoardActivity 接入车辆音效监视器/服务");
 
 /* ---------- 4. 槽位数量三方一致（页面 / 数据层 / 状态数组长度） ---------- */
 const libSrc = fs.readFileSync(path.join(ROOT, "src/com/car/talk/SoundLib.java"), "utf8");

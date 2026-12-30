@@ -629,6 +629,17 @@
     .sysrow .act{font-size:var(--fs-s);padding:.55vh;padding:clamp(3px,.55vh,7px) clamp(9px,1.3vh,16px);
                  border-radius:.9vh;border-radius:clamp(6px,.9vh,11px)}
     .sysrow .toggle{--h:3.3vh;--w:6.3vh}
+    .vsbox{display:flex;flex-direction:column;gap:.85vh;gap:clamp(6px,.85vh,14px)}
+    .vshead{margin-bottom:0}
+    .vsrow{display:flex;align-items:center;gap:1vh;gap:clamp(7px,1vh,12px);
+           padding:.85vh;padding:clamp(7px,.85vh,14px) clamp(11px,1.5vh,18px);
+           font-size:var(--fs-m);border:1px solid var(--line-soft);border-radius:1.3vh;
+           border-radius:clamp(10px,1.3vh,16px);background:rgba(8,20,24,.5)}
+    .vsrow .vsk{color:var(--muted);font-size:var(--fs-s);flex:none}
+    .vsrow .vsv{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-s)}
+    .vsrow .act{font-size:var(--fs-s);padding:.55vh;padding:clamp(3px,.55vh,7px) clamp(9px,1.3vh,16px);
+                border-radius:.9vh;border-radius:clamp(6px,.9vh,11px)}
+    .vsstatus{font-size:var(--fs-s);color:var(--muted);padding:0 clamp(11px,1.5vh,18px)}
     .vrpanel{padding:1.2vh;padding:clamp(7px,1.2vh,14px) clamp(9px,1.4vh,17px);
              border-radius:1.2vh;border-radius:clamp(8px,1.2vh,14px)}
     .vrrow{font-size:var(--fs-s);}
@@ -968,6 +979,23 @@
             <span class="v"><span id="verText">1.2.24</span><small id="byline">张云浩 · GitHub</small></span>
             <button type="button" class="act" id="updateBtn" title="到 GitHub 检查是否有新版本">检查更新</button>
           </div>
+          <div class="vsbox">
+            <div class="sysrow vshead">
+              <span class="k"><i class="ok"></i>车辆音效</span>
+              <div aria-checked="false" class="toggle" id="vsToggle" role="switch" tabindex="0"></div>
+            </div>
+            <div class="vsrow">
+              <span class="vsk">点火启动</span>
+              <span class="vsv" id="vsStartName">未绑定</span>
+              <button type="button" class="act" id="vsStartPick">选择</button>
+            </div>
+            <div class="vsrow">
+              <span class="vsk">熄火关闭</span>
+              <span class="vsv" id="vsStopName">未绑定</span>
+              <button type="button" class="act" id="vsStopPick">选择</button>
+            </div>
+            <div class="vsstatus" id="vsStatus">等待信号</div>
+          </div>
         </section>
       </div>
 
@@ -1077,7 +1105,7 @@
    sel 存的是**音效 id**（不是槽位号）：悬浮球和空格键都靠它，原生那边也只认 id。 */
 const S = { sel: undefined, recording: false, state: "IDLE", busy: false, enabled: true,
             lib: [], slots: [], pad: [], padLearn: -1, upload: {}, settings: {}, ptt: null,
-            nativePtt: false, vrmonStatus: "offline", version: "", previewId: null };
+            nativePtt: false, vrmonStatus: "offline", version: "", previewId: null, vs: null };
 /* 固定 9 格 —— 与 SoundLib.SLOTS 必须一致，改这里要同步改那边 */
 const SLOT_N = 9;
 const $ = s => document.querySelector(s);
@@ -1328,6 +1356,7 @@ function renderPreview() {
 /* ---------- 状态 ---------- */
 function renderState(st) {
   S.state = st.state; S.settings = st.settings || {}; S.upload = st.upload || {};
+  S.vs = st.vs || null;
   S.slots = st.slots || [];
   S.enabled = !!st.enabled; S.ptt = st.ptt || null;
   S.version = st.version || "";
@@ -1472,6 +1501,50 @@ function renderSettings(s) {
   $("#autoToggle").classList.toggle("on", auto);
   $("#autoToggle").setAttribute("aria-checked", auto);
   $("#asDot").className = auto ? "ok" : "";
+  renderVehicleSound(S.vs);
+}
+
+/* ---------- 车辆音效（点火启动 / 熄火关闭） ---------- */
+function vsName(id) {
+  if (!id) return "未绑定";
+  const s = soundOf(id);
+  return s ? (s.label || s.name || id) : "音效已删除";
+}
+function vsIgnZh(ig) {
+  if (ig === "ON_IGNITED") return "通电并点火";
+  if (ig === "ON_ONLY") return "通电";
+  if (ig === "OFF") return "熄火 · 下电";
+  return "等待信号";
+}
+function renderVehicleSound(v) {
+  if (!v) return;
+  const en = !!v.enabled;
+  const t = $("#vsToggle");
+  if (t) {
+    t.classList.toggle("on", en);
+    t.setAttribute("aria-checked", en);
+  }
+  const sn = $("#vsStartName"), pn = $("#vsStopName");
+  if (sn) sn.textContent = vsName(v.start_id);
+  if (pn) pn.textContent = vsName(v.stop_id);
+  const st = $("#vsStatus");
+  if (st) {
+    let txt = vsIgnZh(v.ignition);
+    if (!en) txt += " · 已关闭";
+    else if (!v.running) txt += " · 监视未运行";
+    else if (v.last_kind) {
+      const r = v.last_result || "";
+      const when = v.last_kind === "start" ? "启动" : "熄火";
+      txt += " · 最近：" + when + " " + (r === "ok" ? "已播放" : r === "no_sound" ? "未绑定" : r === "busy" ? "通道忙" : r);
+    }
+    st.textContent = txt;
+  }
+}
+async function vsSet(body, okMsg) {
+  const r = await post("/api/settings", body);
+  if (!r.ok) { toast(r.error || "设置失败", true); return; }
+  if (okMsg) toast(okMsg);
+  refresh();
 }
 
 let curTheme = "mint";
@@ -2058,6 +2131,12 @@ $("#autoToggle").onclick = async () => {
   toast(r.ok ? (on ? "开机后只显示悬浮球，不进界面" : "开机自启已关闭") : r.error, !r.ok);
   refresh();
 };
+if ($("#vsToggle")) $("#vsToggle").onclick = async () => {
+  const on = !$("#vsToggle").classList.contains("on");
+  await vsSet({ vs_enabled: on }, on ? "车辆音效已开启" : "车辆音效已关闭");
+};
+if ($("#vsStartPick")) $("#vsStartPick").onclick = () => openPickVs("start");
+if ($("#vsStopPick")) $("#vsStopPick").onclick = () => openPickVs("stop");
 /* ICCOA 状态块（2026-12-05 二次重做，实车结论驱动）。
    系统用 sendBroadcast 发**无序** PUI_EVENT，ICCOA 的 PUIReceiver 与我们的
    VrKeyReceiver 会同时收到；普通 App 也没有 CHANGE_COMPONENT_ENABLED_STATE
@@ -2179,16 +2258,19 @@ document.querySelectorAll(".sheet").forEach(sh => {
 
 /* ---------- 选择器 ---------- */
 let pickSlot = -1;
-
-function openPick(index) {
-  pickSlot = index;
-  $("#pickTitle").textContent = "第 " + (index + 1) + " 格 · 选择音效";
+/* pickSlot >= 0：九格槽位；-2：启动音效；-3：熄火音效 */
+function openPickVs(kind) {
+  pickSlot = kind === "start" ? -2 : -3;
+  $("#pickTitle").textContent = (kind === "start" ? "启动音效" : "熄火音效") + " · 选择音效";
   renderPick();
   showSheet("#pickSheet");
 }
 
 function renderPick() {
-  const cur = S.slots[pickSlot];
+  const vsKind = pickSlot === -2 ? "start" : (pickSlot === -3 ? "stop" : "");
+  const cur = vsKind === "start" ? (S.vs && S.vs.start_id)
+            : vsKind === "stop" ? (S.vs && S.vs.stop_id)
+            : S.slots[pickSlot];
   let html = "";
   if (!S.lib.length) {
     html = `<div class="sempty">音效库还是空的。<br>
@@ -2223,6 +2305,16 @@ function renderPick() {
 }
 
 async function bindTarget(v) {
+  const id = v ? v.replace(/^id:/, "") : "";
+  if (pickSlot === -2 || pickSlot === -3) {
+    const key = pickSlot === -2 ? "vs_start_id" : "vs_stop_id";
+    const r = await post("/api/settings", { [key]: id });
+    if (!r.ok) { toast(r.error || "设置失败", true); return; }
+    hideSheet("#pickSheet");
+    toast(id ? ((pickSlot === -2 ? "启动音效" : "熄火音效") + " → " + vsName(id)) : "已清空绑定");
+    refresh();
+    return;
+  }
   await bindSlot(pickSlot, v ? v.replace(/^id:/, "") : null);
 }
 

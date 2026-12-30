@@ -36,7 +36,7 @@ import java.util.concurrent.TimeUnit;
  * 界面会等它返回。所以除了查状态这种微秒级操作，一律「立刻返回 id，完成后回调」，
  * 绝不在 call() 里建连接、传音频。
  */
-public class TalkHost {
+public class TalkHost implements VehicleSoundMonitor.Listener, VehicleSoundMonitor.BusyQuery {
     public static final String NAME = "CarTalkHost";
     private static final String TAG = "TalkHost";
 
@@ -150,8 +150,9 @@ public class TalkHost {
         selectedId = sel.length() == 0 ? null : sel;
         CURRENT = this;
         /* 悬浮球是系统级窗口，生命周期不跟 Activity 走：每次进程起来按设置恢复，
-           这样只要开关是开的，退到桌面它还在。 */
-        if (sp.getBoolean("ball", true)) applyBall(true);
+           这样只要开关是开的，退到桌面它还在。无界面构造时若 vs_enabled 且没开悬浮球，
+           不要顺手把悬浮球拉起来（用户没要），只有 applyBallOnCreate=false 才跳过。 */
+        if (applyBallOnCreate && sp.getBoolean("ball", true)) applyBall(true);
     }
 
     private final Context app;
@@ -499,6 +500,7 @@ public class TalkHost {
         s.put("theme", sp.getString("theme", "mint"));
         s.put("mode", mode);
         o.put("settings", s);
+        o.put("vs", vehicleSoundStateJson());
 
         /* 麦克风系统权限的真实状态。页面原来用 navigator.permissions.query 查，
            WebView 里永远回 prompt（即使 pm grant 已给），会误显示「未授权」。 */
@@ -593,6 +595,112 @@ public class TalkHost {
     // ================================================================
     // 整段播放（音效库 ▶ / 悬浮球 / 空格）
     // ================================================================
+
+    // ================================================================
+    // 车辆音效（点火启动 / 熄火关闭）：由 VehicleSoundMonitor 在采样线程回调
+    // ================================================================
+
+    private volatile String vsLastResult = "";
+    private volatile String vsLastKind = "";
+    private volatile long vsLastMs = 0L;
+
+    boolean vsEnabled() { return sp.getBoolean(VehicleSoundMonitor.K_ENABLED, false); }
+
+    /** 通道是否正被 PTT / 手动播放占用。监视器采样线程调用。 */
+    @Override public boolean isChannelBusy() {
+        return !"IDLE".equals(state) || sessionOpen || BallTalk.isLive();
+    }
+
+    @Override public void onVehicleSoundAction(final String actionType, String reason) {
+        final String kind = VehicleSoundScheduler.PLAY_START.equals(actionType) ? "start"
+                : (VehicleSoundScheduler.PLAY_STOP.equals(actionType) ? "stop" : "");
+        if (kind.length() == 0) return;
+        /* 回调在监视器采样线程：不能在里面阻塞 QNX 上传，另起线程播。 */
+        new Thread(new Runnable() {
+            @Override public void run() { playVehicleSound(kind); }
+        }, "cartalk-vs-" + kind).start();
+    }
+
+    @Override public void onVehicleState(String ignition, int powerStable, String engineRaw, String readyRaw) {
+        /* 采样线程只更新缓存，stateJson 会读 VehicleSoundMonitor 的 volatile 字段。 */
+    }
+
+    /**
+     * 播放车辆音效。与 doPlay 的区别：
+     *   - 不受「喊话开关」enabled 约束（车辆音效是独立开关 vs_enabled）；
+     *   - 未绑定音效 / 通道忙时静默跳过并记录 vs_last_result，不弹错；
+     *   - 复用同一条 QNX 车外通道与音量归一化；演练模式走 LocalSpeaker。
+     */
+    public String playVehicleSound(String kind) {
+        String key = "start".equals(kind) ? VehicleSoundMonitor.K_START_ID : VehicleSoundMonitor.K_STOP_ID;
+        String id = sp.getString(key, "");
+        SoundLib.Sound snd = lib.byId(id);
+        if (snd == null) {
+            vsLastKind = kind; vsLastResult = "no_sound"; vsLastMs = System.currentTimeMillis();
+            Log.w(TAG, "车辆音效 " + kind + " 未绑定音效，跳过");
+            return "no_sound";
+        }
+        synchronized (playLock) {
+            if (!"IDLE".equals(state) || sessionOpen || BallTalk.isLive()) {
+                vsLastKind = kind; vsLastResult = "busy"; vsLastMs = System.currentTimeMillis();
+                Log.w(TAG, "车辆音效 " + kind + " 通道忙，放弃");
+                return "busy";
+            }
+            long t0 = System.currentTimeMillis();
+            String result = "ok";
+            byte[] pcm = normalize(snd.pcm, WavUtil.volumeLevel / 10.0, 1.0);
+            byte[] wav = WavUtil.pcmToWav(pcm, RATE);
+            state = "MUTE_PREP";
+            QnxClient q = null;
+            try {
+                if (QNX.equals(mode)) {
+                    state = "TALK_MUTED";
+                    q = new QnxClient();
+                    q.connect();
+                    q.drainInput();
+                    state = "MUTE_APPLY";
+                    state = "PLAYING";
+                    q.uploadAndPlayOnce(wav, null);
+                } else {
+                    state = "TALK_MUTED";
+                    state = "MUTE_APPLY";
+                    state = "PLAYING";
+                    LocalSpeaker.playOnce(pcm, RATE);
+                }
+                state = "RESTORING";
+            } catch (Throwable e) {
+                result = "error:" + e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage());
+                Log.w(TAG, "车辆音效 " + kind + " 播放失败: " + result);
+            } finally {
+                if (q != null) q.close();
+                state = "IDLE";
+                triggerCount++;
+                lastMode = "vs_" + kind;
+                lastLabel = snd.name;
+            }
+            lastMs = System.currentTimeMillis() - t0;
+            vsLastKind = kind; vsLastResult = result; vsLastMs = System.currentTimeMillis();
+            Log.w(TAG, "车辆音效 " + kind + " 结果=" + result + " 音效=" + snd.name + " 耗时=" + lastMs + "ms");
+            return result;
+        }
+    }
+
+    private JSONObject vehicleSoundStateJson() throws Exception {
+        JSONObject o = new JSONObject();
+        VehicleSoundMonitor m = VehicleSoundMonitor.peek();
+        o.put("enabled", sp.getBoolean(VehicleSoundMonitor.K_ENABLED, false));
+        o.put("start_id", sp.getString(VehicleSoundMonitor.K_START_ID, ""));
+        o.put("stop_id", sp.getString(VehicleSoundMonitor.K_STOP_ID, ""));
+        o.put("running", m != null && m.isRunning());
+        o.put("ignition", m == null ? "" : m.lastIgnition());
+        o.put("power_stable", m == null ? PowerStateMachine.UNKNOWN : m.lastPowerStable());
+        o.put("pending", m != null ? m.pending() : sp.getBoolean(VehicleSoundMonitor.K_PENDING, false));
+        o.put("last_kind", vsLastKind);
+        o.put("last_result", vsLastResult);
+        o.put("last_ms", vsLastMs);
+        return o;
+    }
+
 
     private JSONObject doPlay(String content) throws Exception {
         if (!enabled) return errObj("喊话音效已关闭");
@@ -1056,7 +1164,23 @@ public class TalkHost {
         if (body.has("theme")) e.putString("theme", body.optString("theme"));
         if (body.has("nr")) { e.putBoolean("nr", body.optBoolean("nr")); StreamDsp.NR_ON = body.optBoolean("nr"); }
         if (body.has("vb")) { e.putBoolean("vb", body.optBoolean("vb")); StreamDsp.VB_ON = body.optBoolean("vb"); }
+        boolean vsChanged = false;
+        boolean vsNow = sp.getBoolean(VehicleSoundMonitor.K_ENABLED, false);
+        if (body.has(VehicleSoundMonitor.K_ENABLED)) {
+            vsNow = body.optBoolean(VehicleSoundMonitor.K_ENABLED);
+            e.putBoolean(VehicleSoundMonitor.K_ENABLED, vsNow);
+            vsChanged = true;
+        }
+        if (body.has(VehicleSoundMonitor.K_START_ID)) {
+            String id = body.optString(VehicleSoundMonitor.K_START_ID, "");
+            e.putString(VehicleSoundMonitor.K_START_ID, lib.byId(id) == null ? "" : id);
+        }
+        if (body.has(VehicleSoundMonitor.K_STOP_ID)) {
+            String id = body.optString(VehicleSoundMonitor.K_STOP_ID, "");
+            e.putString(VehicleSoundMonitor.K_STOP_ID, lib.byId(id) == null ? "" : id);
+        }
         e.apply();
+        if (vsChanged) VehicleSoundService.sync(app, vsNow);
 
         if (body.has("mode")) {
             String next = body.optString("mode");

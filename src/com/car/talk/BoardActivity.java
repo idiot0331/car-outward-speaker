@@ -82,6 +82,8 @@ public class BoardActivity extends Activity {
 
         host = new TalkHost(this);
         web.addJavascriptInterface(host, TalkHost.NAME);
+        /* 车辆音效：开关开着就确保进程级监视器在跑（与 VehicleSoundService 共用单例）。 */
+        if (host.vsEnabled()) VehicleSoundMonitor.get(this, host).start(false);
 
         /* 绝不在这里启动 ADB 监视器：本 ROM 每条新 adb 连接都会弹一次
            「允许USB调试」，进主界面就弹是严重 bug。监视器改为真正按下
@@ -141,6 +143,41 @@ public class BoardActivity extends Activity {
         // adb 自检入口：am start -n com.car.talk/.BoardActivity --es test play
         // 绕开 WebView 缩放导致的坐标点击错位，直接调原生播放，用于车上排障。
         String test = getIntent() == null ? null : getIntent().getStringExtra("test");
+
+        /* 车辆音效自检：--es test vs:on / vs:off / vs:start:<id> / vs:stop:<id> / vs:state
+           vs:sim:start / vs:sim:stop 直接调播放路径（不依赖实车信号）。 */
+        if (test != null && test.startsWith("vs:")) {
+            try {
+                if ("vs:on".equals(test) || "vs:off".equals(test)) {
+                    org.json.JSONObject b = new org.json.JSONObject();
+                    b.put(VehicleSoundMonitor.K_ENABLED, test.endsWith(":on"));
+                    org.json.JSONObject req = new org.json.JSONObject();
+                    req.put("id", 91); req.put("path", "/api/settings"); req.put("body", b);
+                    Log.w(TAG, "VS test " + host.call(req.toString()));
+                } else if (test.startsWith("vs:start:")) {
+                    org.json.JSONObject b = new org.json.JSONObject();
+                    b.put(VehicleSoundMonitor.K_START_ID, test.substring("vs:start:".length()));
+                    org.json.JSONObject req = new org.json.JSONObject();
+                    req.put("id", 92); req.put("path", "/api/settings"); req.put("body", b);
+                    Log.w(TAG, "VS test " + host.call(req.toString()));
+                } else if (test.startsWith("vs:stop:")) {
+                    org.json.JSONObject b = new org.json.JSONObject();
+                    b.put(VehicleSoundMonitor.K_STOP_ID, test.substring("vs:stop:".length()));
+                    org.json.JSONObject req = new org.json.JSONObject();
+                    req.put("id", 93); req.put("path", "/api/settings"); req.put("body", b);
+                    Log.w(TAG, "VS test " + host.call(req.toString()));
+                } else if ("vs:state".equals(test)) {
+                    Log.w(TAG, "VS test " + host.call("{\"id\":94,\"path\":\"/api/state\",\"body\":{}}"));
+                } else if ("vs:sim:start".equals(test) || "vs:sim:stop".equals(test)) {
+                    String kind = test.endsWith("start") ? "start" : "stop";
+                    new Thread(new Runnable() {
+                        @Override public void run() {
+                            Log.w(TAG, "VS sim " + kind + " result=" + host.playVehicleSound(kind));
+                        }
+                    }, "vs-sim").start();
+                }
+            } catch (Throwable t) { Log.w(TAG, "VS test 异常: " + t); }
+        }
 
         /* 冷启动兜底：下载已完成、但没收到 DOWNLOAD_COMPLETE（部分 ROM 会拦跨应用广播）。
            只在本版本还没自动装过时补一次，避免每次开 App 都弹安装器。 */
