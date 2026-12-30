@@ -383,6 +383,21 @@
   .sheet-body{padding:16px 18px;overflow:auto;display:grid;gap:14px;
               grid-template-columns:300px minmax(0,1fr);align-items:start}
   .sheet-body.single{grid-template-columns:minmax(0,1fr)}
+  /* 车辆音效设置弹层（桌面基础尺寸；宽屏在下方 vh 体系里放大） */
+  .vs-sheet-box{width:92vw;width:min(760px,92vw)}
+  .vs-sheet-body{gap:12px}
+  .vsbigrow{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:12px;
+             border:1px solid var(--line-soft);background:rgba(8,20,24,.55)}
+  .vsbigtxt{flex:1;min-width:0}
+  .vsbigtxt strong{display:block;font-size:var(--fs-m);font-weight:600}
+  .vsbigtxt small{display:block;font-size:var(--fs-s);color:var(--muted);margin-top:3px;
+                  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .vsbigbtn{flex:none;min-width:96px;padding:10px 16px;border-radius:10px;cursor:pointer;font:inherit;
+            font-size:var(--fs-m);color:var(--accent);border:1px solid var(--accent-dim);
+            background:rgba(var(--accent-rgb),.1)}
+  .vsbigbtn:hover{background:rgba(var(--accent-rgb),.2)}
+  .vsbigbtn:active{transform:scale(.97)}
+  .vsbigstatus{font-size:var(--fs-s);color:var(--muted);padding:2px 4px}
 
   /* 上传卡 */
   .upbox{border:1px solid var(--line-soft);border-radius:12px;padding:13px;background:rgba(8,20,24,.5)}
@@ -629,17 +644,28 @@
     .sysrow .act{font-size:var(--fs-s);padding:.55vh;padding:clamp(3px,.55vh,7px) clamp(9px,1.3vh,16px);
                  border-radius:.9vh;border-radius:clamp(6px,.9vh,11px)}
     .sysrow .toggle{--h:3.3vh;--w:6.3vh}
-    .vsbox{display:flex;flex-direction:column;gap:.85vh;gap:clamp(6px,.85vh,14px)}
-    .vshead{margin-bottom:0}
-    .vsrow{display:flex;align-items:center;gap:1vh;gap:clamp(7px,1vh,12px);
-           padding:.85vh;padding:clamp(7px,.85vh,14px) clamp(11px,1.5vh,18px);
-           font-size:var(--fs-m);border:1px solid var(--line-soft);border-radius:1.3vh;
-           border-radius:clamp(10px,1.3vh,16px);background:rgba(8,20,24,.5)}
-    .vsrow .vsk{color:var(--muted);font-size:var(--fs-s);flex:none}
-    .vsrow .vsv{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-s)}
-    .vsrow .act{font-size:var(--fs-s);padding:.55vh;padding:clamp(3px,.55vh,7px) clamp(9px,1.3vh,16px);
-                border-radius:.9vh;border-radius:clamp(6px,.9vh,11px)}
-    .vsstatus{font-size:var(--fs-s);color:var(--muted);padding:0 clamp(11px,1.5vh,18px)}
+    .vsentry .vsopen{font-size:var(--fs-m);padding:.8vh 1.8vh;
+                     padding:clamp(6px,.8vh,14px) clamp(12px,1.8vh,24px);
+                     border-radius:1vh;border-radius:clamp(8px,1vh,14px);min-height:4.2vh}
+    .vs-sheet-box{width:92vw;width:min(760px,92vw)}
+    .vs-sheet-body{gap:1.2vh;gap:clamp(10px,1.2vh,20px)}
+    .vsbigrow{display:flex;align-items:center;gap:1.2vh;gap:clamp(10px,1.2vh,20px);
+               padding:1.6vh;padding:clamp(12px,1.6vh,26px) clamp(14px,1.8vh,28px);
+               border:1px solid var(--line-soft);border-radius:1.4vh;
+               border-radius:clamp(11px,1.4vh,20px);background:rgba(8,20,24,.55)}
+    .vsbigtxt{flex:1;min-width:0}
+    .vsbigtxt strong{display:block;font-size:var(--fs-m);font-weight:600}
+    .vsbigtxt small{display:block;font-size:var(--fs-s);color:var(--muted);margin-top:.4vh;
+                    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .vsbigbtn{flex:none;min-width:13vh;padding:1.2vh 2vh;
+              padding:clamp(9px,1.2vh,20px) clamp(14px,2vh,30px);
+              border-radius:1.1vh;border-radius:clamp(9px,1.1vh,16px);cursor:pointer;font:inherit;
+              font-size:var(--fs-m);color:var(--accent);border:1px solid var(--accent-dim);
+              background:rgba(var(--accent-rgb),.1)}
+    .vsbigbtn:hover{background:rgba(var(--accent-rgb),.2)}
+    .vsbigbtn:active{transform:scale(.97)}
+    .vsbigtoggle{--h:5.2vh;--w:9.8vh}
+    .vsbigstatus{font-size:var(--fs-s);color:var(--muted);padding:.4vh 1vh}
     .vrpanel{padding:1.2vh;padding:clamp(7px,1.2vh,14px) clamp(9px,1.4vh,17px);
              border-radius:1.2vh;border-radius:clamp(8px,1.2vh,14px)}
     .vrrow{font-size:var(--fs-s);}
@@ -979,22 +1005,10 @@
             <span class="v"><span id="verText">1.2.24</span><small id="byline">张云浩 · GitHub</small></span>
             <button type="button" class="act" id="updateBtn" title="到 GitHub 检查是否有新版本">检查更新</button>
           </div>
-          <div class="vsbox">
-            <div class="sysrow vshead">
-              <span class="k"><i class="ok"></i>车辆音效</span>
-              <div aria-checked="false" class="toggle" id="vsToggle" role="switch" tabindex="0"></div>
-            </div>
-            <div class="vsrow">
-              <span class="vsk">点火启动</span>
-              <span class="vsv" id="vsStartName">未绑定</span>
-              <button type="button" class="act" id="vsStartPick">选择</button>
-            </div>
-            <div class="vsrow">
-              <span class="vsk">熄火关闭</span>
-              <span class="vsv" id="vsStopName">未绑定</span>
-              <button type="button" class="act" id="vsStopPick">选择</button>
-            </div>
-            <div class="vsstatus" id="vsStatus">等待信号</div>
+          <div class="sysrow vsentry">
+            <span class="k"><i class="ok" id="vsDot"></i>车辆音效</span>
+            <span class="v" id="vsStatus">已关闭</span>
+            <button type="button" class="act vsopen" id="vsOpen">设置</button>
           </div>
         </section>
       </div>
@@ -1011,6 +1025,40 @@
       <button class="x" data-close="pickSheet" type="button">✕</button>
     </div>
     <div class="sheet-body single" id="pickBody"></div>
+  </div>
+</div>
+
+<!-- ===================== 弹层：车辆音效设置 ===================== -->
+<div class="sheet" id="vsSheet">
+  <div class="sheet-box vs-sheet-box">
+    <div class="sheet-head">
+      <h3>车辆音效</h3>
+      <button class="x" data-close="vsSheet" type="button">✕</button>
+    </div>
+    <div class="sheet-body single vs-sheet-body">
+      <div class="vsbigrow">
+        <div class="vsbigtxt">
+          <strong>车辆音效总开关</strong>
+          <small>点火自动播启动音效，熄火自动播关闭音效</small>
+        </div>
+        <div aria-checked="false" class="toggle vsbigtoggle" id="vsToggle" role="switch" tabindex="0"></div>
+      </div>
+      <div class="vsbigrow">
+        <div class="vsbigtxt">
+          <strong>点火启动音效</strong>
+          <small id="vsStartName">未绑定</small>
+        </div>
+        <button type="button" class="vsbigbtn" id="vsStartPick">选择音效</button>
+      </div>
+      <div class="vsbigrow">
+        <div class="vsbigtxt">
+          <strong>熄火关闭音效</strong>
+          <small id="vsStopName">未绑定</small>
+        </div>
+        <button type="button" class="vsbigbtn" id="vsStopPick">选择音效</button>
+      </div>
+      <div class="vsbigstatus" id="vsSheetStatus">等待信号</div>
+    </div>
   </div>
 </div>
 
@@ -1527,7 +1575,16 @@ function renderVehicleSound(v) {
   const sn = $("#vsStartName"), pn = $("#vsStopName");
   if (sn) sn.textContent = vsName(v.start_id);
   if (pn) pn.textContent = vsName(v.stop_id);
-  const st = $("#vsStatus");
+  /* 卡片里的摘要行：只显示开关/运行/点火态，详细结果放弹层 */
+  const sum = $("#vsStatus");
+  if (sum) {
+    let s = "已关闭";
+    if (en) s = v.running ? vsIgnZh(v.ignition) : "监视未运行";
+    sum.textContent = s;
+  }
+  const dot = $("#vsDot");
+  if (dot) dot.className = (en && v.running) ? "ok" : "";
+  const st = $("#vsSheetStatus");
   if (st) {
     let txt = vsIgnZh(v.ignition);
     if (!en) txt += " · 已关闭";
@@ -2131,6 +2188,7 @@ $("#autoToggle").onclick = async () => {
   toast(r.ok ? (on ? "开机后只显示悬浮球，不进界面" : "开机自启已关闭") : r.error, !r.ok);
   refresh();
 };
+if ($("#vsOpen")) $("#vsOpen").onclick = () => { renderVehicleSound(S.vs); showSheet("#vsSheet"); };
 if ($("#vsToggle")) $("#vsToggle").onclick = async () => {
   const on = !$("#vsToggle").classList.contains("on");
   await vsSet({ vs_enabled: on }, on ? "车辆音效已开启" : "车辆音效已关闭");
@@ -2251,16 +2309,32 @@ function hideSheet(sel) {
 }
 document.querySelectorAll(".sheet").forEach(sh => {
   /* 点遮罩关闭；点内容区不关（不然点输入框旁边的空白就弹回去了） */
-  sh.onclick = e => { if (e.target === sh) hideSheet(); };
+  sh.onclick = e => {
+    if (e.target !== sh) return;
+    if (sh.id === "pickSheet" && pickFromVs) { pickFromVs = false; showSheet("#vsSheet"); return; }
+    hideSheet();
+  };
   const x = sh.querySelector(".x");
-  if (x) x.onclick = () => hideSheet();
+  if (x) x.onclick = () => {
+    if (sh.id === "pickSheet" && pickFromVs) { pickFromVs = false; showSheet("#vsSheet"); return; }
+    hideSheet();
+  };
 });
 
 /* ---------- 选择器 ---------- */
 let pickSlot = -1;
+let pickFromVs = false;
 /* pickSlot >= 0：九格槽位；-2：启动音效；-3：熄火音效 */
+function openPick(index) {
+  pickSlot = index;
+  pickFromVs = false;
+  $("#pickTitle").textContent = "第 " + (index + 1) + " 格 · 选择音效";
+  renderPick();
+  showSheet("#pickSheet");
+}
 function openPickVs(kind) {
   pickSlot = kind === "start" ? -2 : -3;
+  pickFromVs = true;
   $("#pickTitle").textContent = (kind === "start" ? "启动音效" : "熄火音效") + " · 选择音效";
   renderPick();
   showSheet("#pickSheet");
@@ -2288,7 +2362,7 @@ function renderPick() {
         </div>`;
     }).join("") + "</div>";
   }
-  if (cur) html += `<button class="upbtn" id="pickClear" type="button">清空这一格</button>`;
+  if (cur) html += `<button class="upbtn" id="pickClear" type="button">${vsKind ? "清空绑定" : "清空这一格"}</button>`;
   $("#pickBody").innerHTML = html;
 
   $("#pickBody").querySelectorAll(".srow").forEach(el => {
@@ -2310,9 +2384,10 @@ async function bindTarget(v) {
     const key = pickSlot === -2 ? "vs_start_id" : "vs_stop_id";
     const r = await post("/api/settings", { [key]: id });
     if (!r.ok) { toast(r.error || "设置失败", true); return; }
-    hideSheet("#pickSheet");
+    pickFromVs = false;
     toast(id ? ((pickSlot === -2 ? "启动音效" : "熄火音效") + " → " + vsName(id)) : "已清空绑定");
     refresh();
+    showSheet("#vsSheet");
     return;
   }
   await bindSlot(pickSlot, v ? v.replace(/^id:/, "") : null);

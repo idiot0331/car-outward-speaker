@@ -67,9 +67,13 @@ nested.forEach(([obj, keys]) => {
 });
 
 /* ---------- 3b. 车辆音效：页面 DOM / 接口 / 原生键名一致 ---------- */
-["vsToggle","vsStartName","vsStopName","vsStartPick","vsStopPick","vsStatus"].forEach(id => {
+["vsOpen","vsToggle","vsStartName","vsStopName","vsStartPick","vsStopPick","vsStatus","vsSheet","vsSheetStatus"].forEach(id => {
   check(html.includes('id="' + id + '"'), "页面包含车辆音效元素 #" + id);
 });
+check(/function openPick\(index\)/.test(html) && /function openPickVs\(kind\)/.test(html),
+  "九格空槽位 openPick 与车辆音效 openPickVs 都存在");
+check(/#vsSheet/.test(html) && /\.vsbigbtn\{/.test(html) && /\.vsbigtoggle\{/.test(html),
+  "车辆音效设置弹层使用大按钮/大开关样式");
 check(/openPickVs\("start"\)/.test(html) && /openPickVs\("stop"\)/.test(html),
   "车辆音效选择按钮走 openPickVs(start/stop)");
 check(/vs_start_id/.test(html) && /vs_stop_id/.test(html) && /vs_enabled/.test(html),
