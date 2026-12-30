@@ -150,6 +150,16 @@ public final class VehicleSoundMonitor {
     public boolean isRLoop() { return lastRLoop; }
     public boolean pending() { return sp.getBoolean(K_PENDING, false); }
 
+    private void notifyStopGear(String gear, Listener l) {
+        lastAction = "STOP_GEAR";
+        lastReason = "gear_" + gear;
+        Log.w(TAG, "ACTION STOP_GEAR gear=" + gear);
+        if (l != null) {
+            try { l.onVehicleSoundAction("STOP_GEAR", "gear_" + gear); }
+            catch (Throwable t) { Log.w(TAG, "listener 异常: " + t); }
+        }
+    }
+
     private void loop(boolean fromBoot) {
         long t0 = SystemClock.elapsedRealtime();
         boolean connected = false;
@@ -209,6 +219,14 @@ public final class VehicleSoundMonitor {
                 if (gs.changed && !gs.baseline) {
                     Log.w(TAG, "gear t=" + (now - t0) + " raw=" + gr + " stable=" + gs.stable
                             + " held=" + gs.heldMs + "ms");
+                }
+                /* 退出档位：停止正在播的档位音（含非循环模式的一次性 R 档音效）。 */
+                String prevGear = lastGear;
+                if (gs.changed && !gs.baseline && prevGear.length() > 0 && !prevGear.equals(gs.stable)) {
+                    notifyStopGear(prevGear, l);
+                }
+                if ("POWER_OFF".equals(s.powerEvent) && prevGear.length() > 0) {
+                    notifyStopGear(prevGear, l);
                 }
                 /* R 档循环开关：总开关 + R 档开关 + 循环开关都开才循环；退出 R 档立即停。
                    这两件事是状态变化，不等 gs.changed（档位稳定后开关可能在设置里被改）。 */

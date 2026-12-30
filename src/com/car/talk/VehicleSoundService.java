@@ -80,6 +80,7 @@ public class VehicleSoundService extends Service {
         try {
             TalkHost h = headless(this);
             VehicleSoundMonitor.get(this, h).start(fromBoot);
+            h.preloadVehicleSounds();
             Log.w(TAG, "车辆音效服务运行中 fromBoot=" + fromBoot);
         } catch (Throwable t) {
             Log.w(TAG, "启动监视失败: " + t);

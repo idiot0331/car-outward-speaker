@@ -288,6 +288,12 @@ public class QnxClient {
     /** 只清空明文回显缓冲（等待唯一标记前调用） */
     public void resetInput() { plain.reset(); }
 
+    /** socket 是否仍打开（只读状态判断，不发起 IO；真死连接由下一次命令异常触发重连）。 */
+    public boolean isConnected() {
+        try { return sock != null && !sock.isClosed() && sock.isConnected(); }
+        catch (Throwable t) { return false; }
+    }
+
     /** 读取远端文件的 POSIX cksum，读不到返回 -1 */
     public long remoteCksum(String path) throws IOException {
         drainInput();
@@ -366,6 +372,11 @@ public class QnxClient {
 
     /* 循环播放的 shell 命令构造（抽成纯函数便于离线 sh -n 语法自检）。 */
     public static String loopRemote() { return SHARE_DIR + "car_talk_loop_r.wav"; }
+
+    /** 车辆音效预载音源路径：按 kind（start/stop/P/R/N/D/M）分文件，避免互踩。 */
+    public static String vsRemote(String kind) {
+        return SHARE_DIR + "car_talk_vs_" + kind + ".wav";
+    }
 
     public static String buildLoopStartCommand(String remote, int n) {
         return "/bin/wave " + WAVE_ARGS + " " + remote

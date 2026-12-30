@@ -96,6 +96,9 @@
             border:1px solid var(--accent-dim);background:rgba(var(--accent-rgb),.1);
             color:var(--accent);font:inherit;font-size:var(--fs-s);letter-spacing:.04em;transition:.16s}
   .head-act:hover{background:rgba(var(--accent-rgb),.2)}
+  .head-acts{margin-left:auto;flex:none;display:flex;align-items:center}
+  .head-acts .head-act{margin-left:0}
+  .head-acts .head-act+.head-act{margin-left:8px}
   .head-act:active{transform:scale(.96)}
 
   /* ---------- 开关 ---------- */
@@ -947,7 +950,7 @@
 
       <!--pnid:RlN6EFcKxgKkEGhPdYFPI6--><!-- 音效库：9 个固定槽位（3×3），内容全部来自用户上传 -->
       <section data-page-node-id="XVupZYTIit3hJHGccTNluM" class="card card-lib">
-        <div data-page-node-id="fqmOcjR1EP4QjbyW4Xo5HG" class="head"><em data-page-node-id="vraGq5Oy9A5iay9ChLRkwP"></em><h2 data-page-node-id="xQ9FAVTm1Hqc4ZMUmMOg5F"><!--pnid:6HcawArzz25Wde3nPIntmj-->音效库</h2><button class="head-act" id="libManage" type="button">音效管理</button></div>
+        <div data-page-node-id="fqmOcjR1EP4QjbyW4Xo5HG" class="head"><em data-page-node-id="vraGq5Oy9A5iay9ChLRkwP"></em><h2 data-page-node-id="xQ9FAVTm1Hqc4ZMUmMOg5F"><!--pnid:6HcawArzz25Wde3nPIntmj-->音效库</h2><div class="head-acts"><button class="head-act" id="libManage" type="button">音效管理</button><button class="head-act" id="vsOpen" type="button">车辆音效</button></div></div>
         <div data-page-node-id="FW7K5pme8CE1eY8irkhilF" class="grid-tiles" id="tiles"></div>
         <div class="tiles-tip">点格子立即外放 · <b>长按已设定的格子可更换或清空</b></div>
         <div data-page-node-id="TacRKTmTcCa72m9g6gSKvc" class="preview">
@@ -1035,11 +1038,6 @@
             <span class="k"><i class="ok"></i>软件版本</span>
             <span class="v"><span id="verText">1.2.24</span><small id="byline">张云浩 · GitHub</small></span>
             <button type="button" class="act" id="updateBtn" title="到 GitHub 检查是否有新版本">检查更新</button>
-          </div>
-          <div class="sysrow vsentry">
-            <span class="k"><i class="ok" id="vsDot"></i>车辆音效</span>
-            <span class="v" id="vsStatus">已关闭</span>
-            <button type="button" class="act vsopen" id="vsOpen">设置</button>
           </div>
         </section>
       </div>

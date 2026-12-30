@@ -67,7 +67,7 @@ nested.forEach(([obj, keys]) => {
 });
 
 /* ---------- 3b. 车辆音效：页面 DOM / 接口 / 原生键名一致 ---------- */
-["vsOpen","vsToggle","vsStartName","vsStopName","vsStartPick","vsStopPick","vsStatus","vsSheet","vsSheetStatus"].forEach(id => {
+["vsOpen","vsToggle","vsStartName","vsStopName","vsStartPick","vsStopPick","vsSheet","vsSheetStatus"].forEach(id => {
   check(html.includes('id="' + id + '"'), "页面包含车辆音效元素 #" + id);
 });
 check(/function openPick\(index\)/.test(html) && /function openPickVs\(kind\)/.test(html),
@@ -81,6 +81,8 @@ check(/vs_start_id/.test(html) && /vs_stop_id/.test(html) && /vs_enabled/.test(h
 check(host.includes('K_ENABLED') && host.includes('K_START_ID') && host.includes('K_STOP_ID'),
   "TalkHost 读同一组车辆音效键名");
 const vsMon = fs.readFileSync(path.join(ROOT, "src/com/car/talk/VehicleSoundMonitor.java"), "utf8");
+check(/id="libManage"[^>]*>[^<]*音效管理<\/button><button[^>]*id="vsOpen"/.test(html),
+  "车辆音效入口按钮紧挨音效管理（音效库卡片标题栏）");
 /* 档位音效：5 个档位各自独立开关 + 绑定，页面/原生键名一致 */
 check(/vsGearList/.test(html) && /renderGearSounds/.test(html) && /data-gear-toggle/.test(html),
   "车辆音效弹层包含档位音效列表与独立开关");
