@@ -384,7 +384,7 @@
               grid-template-columns:300px minmax(0,1fr);align-items:start}
   .sheet-body.single{grid-template-columns:minmax(0,1fr)}
   /* 车辆音效设置弹层（桌面基础尺寸；宽屏在下方 vh 体系里放大） */
-  .vs-sheet-box{width:92vw;width:min(760px,92vw)}
+  .vs-sheet-box{width:92vw;width:min(1040px,92vw)}
   .vs-sheet-body{gap:12px}
   .vsbigrow{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:12px;
              border:1px solid var(--line-soft);background:rgba(8,20,24,.55)}
@@ -398,6 +398,20 @@
   .vsbigbtn:hover{background:rgba(var(--accent-rgb),.2)}
   .vsbigbtn:active{transform:scale(.97)}
   .vsbigstatus{font-size:var(--fs-s);color:var(--muted);padding:2px 4px}
+  .vsgearsep{font-size:var(--fs-s);color:#9fc4bd;letter-spacing:.08em;padding:4px 2px 0}
+  .vsgearsep small{color:var(--muted);letter-spacing:0;margin-left:6px}
+  .vsgearlist{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .vsgear{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;
+          border:1px solid var(--line-soft);background:rgba(8,20,24,.55)}
+  .vsgear .gname{flex:none;width:64px;font-size:var(--fs-m);font-weight:600}
+  .vsgear .gname small{display:block;font-size:var(--fs-s);color:var(--muted);font-weight:400}
+  .vsgear .gcur{flex:1;min-width:0;font-size:var(--fs-s);color:var(--muted);
+                white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .vsgear .gbtn{flex:none;padding:7px 12px;border-radius:8px;cursor:pointer;font:inherit;
+                font-size:var(--fs-s);color:var(--accent);border:1px solid var(--accent-dim);
+                background:rgba(var(--accent-rgb),.1)}
+  .vsgear .gbtn:hover{background:rgba(var(--accent-rgb),.2)}
+  .vsgear .gtoggle{--h:26px;--w:46px}
 
   /* 上传卡 */
   .upbox{border:1px solid var(--line-soft);border-radius:12px;padding:13px;background:rgba(8,20,24,.5)}
@@ -647,10 +661,10 @@
     .vsentry .vsopen{font-size:var(--fs-m);padding:.8vh 1.8vh;
                      padding:clamp(6px,.8vh,14px) clamp(12px,1.8vh,24px);
                      border-radius:1vh;border-radius:clamp(8px,1vh,14px);min-height:4.2vh}
-    .vs-sheet-box{width:92vw;width:min(760px,92vw)}
-    .vs-sheet-body{gap:1.2vh;gap:clamp(10px,1.2vh,20px)}
+    .vs-sheet-box{width:92vw;width:min(1040px,92vw)}
+    .vs-sheet-body{gap:.9vh;gap:clamp(8px,.9vh,15px)}
     .vsbigrow{display:flex;align-items:center;gap:1.2vh;gap:clamp(10px,1.2vh,20px);
-               padding:1.6vh;padding:clamp(12px,1.6vh,26px) clamp(14px,1.8vh,28px);
+               padding:1.2vh;padding:clamp(9px,1.2vh,20px) clamp(14px,1.8vh,28px);
                border:1px solid var(--line-soft);border-radius:1.4vh;
                border-radius:clamp(11px,1.4vh,20px);background:rgba(8,20,24,.55)}
     .vsbigtxt{flex:1;min-width:0}
@@ -666,6 +680,16 @@
     .vsbigbtn:active{transform:scale(.97)}
     .vsbigtoggle{--h:5.2vh;--w:9.8vh}
     .vsbigstatus{font-size:var(--fs-s);color:var(--muted);padding:.4vh 1vh}
+    .vsgearsep{font-size:var(--fs-s);padding:.6vh 1vh 0}
+    .vsgearlist{grid-template-columns:1fr 1fr;gap:.9vh;gap:clamp(7px,.9vh,15px)}
+    .vsgear{padding:1.1vh 1.4vh;padding:clamp(8px,1.1vh,18px) clamp(10px,1.4vh,22px);
+             gap:1.1vh;gap:clamp(8px,1.1vh,16px);border-radius:1.2vh;border-radius:clamp(10px,1.2vh,18px)}
+    .vsgear .gname{width:9vh;font-size:var(--fs-m)}
+    .vsgear .gcur{font-size:var(--fs-s)}
+    .vsgear .gbtn{font-size:var(--fs-s);padding:.8vh 1.4vh;
+                  padding:clamp(6px,.8vh,14px) clamp(10px,1.4vh,22px);
+                  border-radius:1vh;border-radius:clamp(8px,1vh,14px)}
+    .vsgear .gtoggle{--h:3.6vh;--w:6.8vh}
     .vrpanel{padding:1.2vh;padding:clamp(7px,1.2vh,14px) clamp(9px,1.4vh,17px);
              border-radius:1.2vh;border-radius:clamp(8px,1.2vh,14px)}
     .vrrow{font-size:var(--fs-s);}
@@ -1057,6 +1081,8 @@
         </div>
         <button type="button" class="vsbigbtn" id="vsStopPick">选择音效</button>
       </div>
+      <div class="vsgearsep">档位音效 <small>每个档位独立开关，换挡时自动播放</small></div>
+      <div class="vsgearlist" id="vsGearList"></div>
       <div class="vsbigstatus" id="vsSheetStatus">等待信号</div>
     </div>
   </div>
@@ -1591,11 +1617,43 @@ function renderVehicleSound(v) {
     else if (!v.running) txt += " · 监视未运行";
     else if (v.last_kind) {
       const r = v.last_result || "";
-      const when = v.last_kind === "start" ? "启动" : "熄火";
+      const when = v.last_kind === "start" ? "启动" : v.last_kind === "stop" ? "熄火" : ("档位 " + v.last_kind);
       txt += " · 最近：" + when + " " + (r === "ok" ? "已播放" : r === "no_sound" ? "未绑定" : r === "busy" ? "通道忙" : r);
     }
     st.textContent = txt;
   }
+  renderGearSounds(v);
+}
+
+/* ---------- 档位音效（P/R/N/D/M 各自独立开关 + 绑定） ---------- */
+const VS_GEARS = [
+  ["P", "驻车"], ["R", "倒挡"], ["N", "空挡"], ["D", "前进"], ["M", "手动"]
+];
+function renderGearSounds(v) {
+  const box = $("#vsGearList");
+  if (!box) return;
+  const gears = v.gears || {};
+  box.innerHTML = VS_GEARS.map(([g, zh]) => {
+    const it = gears[g] || {};
+    const on = !!it.on;
+    const cur = v.gear === g ? "当前档位" : "";
+    return `<div class="vsgear" data-gear="${g}">
+      <div class="gname">${g}<small>${zh}</small></div>
+      <div class="gcur">${esc(vsName(it.id))}${cur ? " · " + cur : ""}</div>
+      <button type="button" class="gbtn" data-gear-pick="${g}">选择</button>
+      <div class="toggle gtoggle${on ? " on" : ""}" data-gear-toggle="${g}" role="switch" tabindex="0" aria-checked="${on}"></div>
+    </div>`;
+  }).join("");
+  box.querySelectorAll("[data-gear-pick]").forEach(el => {
+    el.onclick = () => openPickVs("gear:" + el.dataset.gearPick);
+  });
+  box.querySelectorAll("[data-gear-toggle]").forEach(el => {
+    el.onclick = async () => {
+      const g = el.dataset.gearToggle;
+      const on = !el.classList.contains("on");
+      await vsSet({ ["vs_gear_" + g.toLowerCase() + "_on"]: on }, g + " 档音效" + (on ? "已开启" : "已关闭"));
+    };
+  });
 }
 async function vsSet(body, okMsg) {
   const r = await post("/api/settings", body);
@@ -2324,6 +2382,7 @@ document.querySelectorAll(".sheet").forEach(sh => {
 /* ---------- 选择器 ---------- */
 let pickSlot = -1;
 let pickFromVs = false;
+let pickGear = "";
 /* pickSlot >= 0：九格槽位；-2：启动音效；-3：熄火音效 */
 function openPick(index) {
   pickSlot = index;
@@ -2333,17 +2392,25 @@ function openPick(index) {
   showSheet("#pickSheet");
 }
 function openPickVs(kind) {
-  pickSlot = kind === "start" ? -2 : -3;
+  if (kind && kind.indexOf("gear:") === 0) {
+    pickSlot = -4;
+    pickGear = kind.substring(5);
+    $("#pickTitle").textContent = pickGear + " 档音效 · 选择音效";
+  } else {
+    pickSlot = kind === "start" ? -2 : -3;
+    pickGear = "";
+    $("#pickTitle").textContent = (kind === "start" ? "启动音效" : "熄火音效") + " · 选择音效";
+  }
   pickFromVs = true;
-  $("#pickTitle").textContent = (kind === "start" ? "启动音效" : "熄火音效") + " · 选择音效";
   renderPick();
   showSheet("#pickSheet");
 }
 
 function renderPick() {
-  const vsKind = pickSlot === -2 ? "start" : (pickSlot === -3 ? "stop" : "");
+  const vsKind = pickSlot === -2 ? "start" : (pickSlot === -3 ? "stop" : (pickSlot === -4 ? "gear" : ""));
   const cur = vsKind === "start" ? (S.vs && S.vs.start_id)
             : vsKind === "stop" ? (S.vs && S.vs.stop_id)
+            : vsKind === "gear" ? (S.vs && S.vs.gears && S.vs.gears[pickGear] && S.vs.gears[pickGear].id)
             : S.slots[pickSlot];
   let html = "";
   if (!S.lib.length) {
@@ -2380,12 +2447,15 @@ function renderPick() {
 
 async function bindTarget(v) {
   const id = v ? v.replace(/^id:/, "") : "";
-  if (pickSlot === -2 || pickSlot === -3) {
-    const key = pickSlot === -2 ? "vs_start_id" : "vs_stop_id";
+  if (pickSlot === -2 || pickSlot === -3 || pickSlot === -4) {
+    const key = pickSlot === -2 ? "vs_start_id"
+              : pickSlot === -3 ? "vs_stop_id"
+              : ("vs_gear_" + pickGear.toLowerCase() + "_id");
     const r = await post("/api/settings", { [key]: id });
     if (!r.ok) { toast(r.error || "设置失败", true); return; }
     pickFromVs = false;
-    toast(id ? ((pickSlot === -2 ? "启动音效" : "熄火音效") + " → " + vsName(id)) : "已清空绑定");
+    const label = pickSlot === -2 ? "启动音效" : pickSlot === -3 ? "熄火音效" : (pickGear + " 档音效");
+    toast(id ? (label + " → " + vsName(id)) : "已清空绑定");
     refresh();
     showSheet("#vsSheet");
     return;

@@ -23,12 +23,17 @@ public final class VehicleSoundMonitor {
     public static final String K_ENABLED = "vs_enabled";
     public static final String K_START_ID = "vs_start_id";
     public static final String K_STOP_ID = "vs_stop_id";
+    /** 档位音效：每个档位独立的音效 id 与独立开关（vs_gear_p_id / vs_gear_p_on ...）。 */
+    public static final String K_GEAR_PREFIX = "vs_gear_";
+    public static final String K_GEAR_ID_SUFFIX = "_id";
+    public static final String K_GEAR_ON_SUFFIX = "_on";
     public static final String K_PENDING = "pending_start_sound";
     public static final String K_FROM_BOOT = "vs_from_boot";
 
     public static final String KEY_POWER = "car.basic.power_mode";
     public static final String KEY_ENGINE = "car.basic.engine_state";
     public static final String KEY_READY = "car.basic.driving_ready_state";
+    public static final String KEY_GEAR = "car.basic.gear_status";
 
     public static final long POLL_MS = 250L;
     private static final long RETRY_MS = 2000L;
@@ -36,6 +41,14 @@ public final class VehicleSoundMonitor {
     public interface Listener {
         void onVehicleSoundAction(String actionType, String reason);
         void onVehicleState(String ignition, int powerStable, String engineRaw, String readyRaw);
+    }
+
+    /** 档位音效设置键名：P/R/N/D/M → vs_gear_p_id / vs_gear_p_on ... */
+    public static String gearIdKey(String gear) {
+        return K_GEAR_PREFIX + gear.toLowerCase(java.util.Locale.US) + K_GEAR_ID_SUFFIX;
+    }
+    public static String gearOnKey(String gear) {
+        return K_GEAR_PREFIX + gear.toLowerCase(java.util.Locale.US) + K_GEAR_ON_SUFFIX;
     }
 
     /** TalkHost 实现这个接口，让监视器在采样线程里问「通道现在能不能播」。 */
@@ -50,6 +63,7 @@ public final class VehicleSoundMonitor {
     private final PlatformAdapterClient client = new PlatformAdapterClient();
     private volatile Listener listener;
     private IgnitionEventRouter router = new IgnitionEventRouter();
+    private GearStateMachine gearMachine = new GearStateMachine();
     private VehicleSoundScheduler scheduler;
     private volatile boolean running;
     private Thread thread;
@@ -59,6 +73,8 @@ public final class VehicleSoundMonitor {
     private volatile String lastReady = "";
     private volatile String lastAction = "";
     private volatile String lastReason = "";
+    private volatile String lastGear = "";
+    private volatile String lastGearRaw = "";
 
     private VehicleSoundMonitor(Context ctx) {
         this.app = ctx.getApplicationContext();
@@ -84,6 +100,7 @@ public final class VehicleSoundMonitor {
         }
         running = true;
         router = new IgnitionEventRouter();
+        gearMachine = new GearStateMachine();
         scheduler = new VehicleSoundScheduler(new VehicleSoundScheduler.PendingStore() {
             @Override public boolean isPending() { return sp.getBoolean(K_PENDING, false); }
             @Override public void setPending(boolean pending) { sp.edit().putBoolean(K_PENDING, pending).apply(); }
@@ -112,6 +129,8 @@ public final class VehicleSoundMonitor {
     public String lastReady() { return lastReady; }
     public String lastAction() { return lastAction; }
     public String lastReason() { return lastReason; }
+    public String lastGear() { return lastGear; }
+    public String lastGearRaw() { return lastGearRaw; }
     public boolean pending() { return sp.getBoolean(K_PENDING, false); }
 
     private void loop(boolean fromBoot) {
@@ -126,14 +145,15 @@ public final class VehicleSoundMonitor {
                 if (!connected) Log.w(TAG, "连接 adapterservice 失败: " + client.lastConnectError());
                 else Log.w(TAG, "已连接 adapterservice desc=" + client.descriptor());
             }
-            String pm = null, en = null, rd = null;
+            String pm = null, en = null, rd = null, gr = null;
             boolean allNull = true;
             if (connected && client.isConnected()) {
                 try {
                     pm = client.getData(app.getPackageName(), KEY_POWER);
                     en = client.getData(app.getPackageName(), KEY_ENGINE);
                     rd = client.getData(app.getPackageName(), KEY_READY);
-                    allNull = pm == null && en == null && rd == null;
+                    gr = client.getData(app.getPackageName(), KEY_GEAR);
+                    allNull = pm == null && en == null && rd == null && gr == null;
                 } catch (Throwable t) {
                     Log.w(TAG, "getData 异常: " + t);
                     client.disconnect();
@@ -163,6 +183,27 @@ public final class VehicleSoundMonitor {
                     if (l != null) {
                         try { l.onVehicleSoundAction(a.type, a.reason); }
                         catch (Throwable t) { Log.w(TAG, "listener 异常: " + t); }
+                    }
+                }
+                /* 档位音效：稳定档位变化（1s 去抖）且该档位独立开关打开时触发。 */
+                GearStateMachine.Step gs = gearMachine.offer(now - t0, gr, s.powerStable);
+                lastGear = gs.stable;
+                lastGearRaw = gr == null ? "" : gr;
+                if (gs.changed && !gs.baseline) {
+                    Log.w(TAG, "gear t=" + (now - t0) + " raw=" + gr + " stable=" + gs.stable
+                            + " held=" + gs.heldMs + "ms");
+                }
+                if (gs.changed && !gs.baseline) {
+                    boolean gearOn = sp.getBoolean(gearOnKey(gs.stable), false);
+                    VehicleSoundScheduler.Action ga = scheduler.onGear(gs, gearOn, busy);
+                    if (!VehicleSoundScheduler.NONE.equals(ga.type)) {
+                        lastAction = ga.type;
+                        lastReason = ga.reason;
+                        Log.w(TAG, "ACTION " + ga + " gear=" + gs.stable);
+                        if (l != null) {
+                            try { l.onVehicleSoundAction(ga.type, ga.reason); }
+                            catch (Throwable t) { Log.w(TAG, "listener 异常: " + t); }
+                        }
                     }
                 }
                 if (l != null) {

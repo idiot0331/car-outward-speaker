@@ -1,3 +1,4 @@
+import com.car.talk.GearStateMachine;
 import com.car.talk.IgnitionEventRouter;
 import com.car.talk.IgnitionStateMachine;
 import com.car.talk.PowerStateMachine;
@@ -143,6 +144,60 @@ public final class VehicleSoundCheck {
         off.offer(6500, "2", "0", "1");
         a = off.offer(7000, "2", "0", "1");
         check("OFF 基线 → 真实上电点火 → PLAY_START 一次", off.played.size() == 1 && off.played.get(0).startsWith(VehicleSoundScheduler.PLAY_START), "played=" + off.played);
+
+        System.out.println("\n[1b] 档位音效（GearStateMachine + 独立开关）");
+        // 编码映射
+        check("gear 3=P", "P".equals(GearStateMachine.classify("3")), GearStateMachine.classify("3"));
+        check("gear 4=R", "R".equals(GearStateMachine.classify("4")), GearStateMachine.classify("4"));
+        check("gear 0=N", "N".equals(GearStateMachine.classify("0")), GearStateMachine.classify("0"));
+        check("gear 2=D", "D".equals(GearStateMachine.classify("2")), GearStateMachine.classify("2"));
+        check("gear 5=M", "M".equals(GearStateMachine.classify("5")), GearStateMachine.classify("5"));
+        check("gear -1 unknown", "".equals(GearStateMachine.classify("-1")), GearStateMachine.classify("-1"));
+        check("gear null unknown", "".equals(GearStateMachine.classify((String) null)), "");
+
+        // 基线不触发；稳定换挡 1s 后触发；中间值不触发
+        GearStateMachine gm = new GearStateMachine();
+        GearStateMachine.Step gs = gm.offer(0, "3", PowerStateMachine.ON);
+        check("gear baseline P no event", gs.baseline && gs.changed && gs.event == null && "P".equals(gs.stable), "stable=" + gs.stable);
+        // P→R 直接到位：候选 1s 后触发
+        gs = gm.offer(250, "4", PowerStateMachine.ON);
+        check("gear P->R candidate no event", !gs.changed && gs.event == null && "P".equals(gs.stable), "stable=" + gs.stable);
+        gs = gm.offer(1000, "4", PowerStateMachine.ON);
+        check("gear P->R held 750ms no event", !gs.changed && gs.event == null, "held=" + gs.heldMs);
+        gs = gm.offer(1250, "4", PowerStateMachine.ON);
+        check("gear P->R held 1s -> GEAR_R", gs.changed && "GEAR_R".equals(gs.event) && "R".equals(gs.stable), "event=" + gs.event);
+        // 中间值 0（N）只停 250ms 又到 4：不触发 N
+        gs = gm.offer(1500, "0", PowerStateMachine.ON);
+        gs = gm.offer(1750, "4", PowerStateMachine.ON);
+        check("gear transient N 250ms no event", !gs.changed && gs.event == null && "R".equals(gs.stable), "stable=" + gs.stable);
+        // 稳定 N 1s 后触发
+        gs = gm.offer(2000, "0", PowerStateMachine.ON);
+        gs = gm.offer(3000, "0", PowerStateMachine.ON);
+        check("gear R->N held 1s -> GEAR_N", gs.changed && "GEAR_N".equals(gs.event) && "N".equals(gs.stable), "event=" + gs.event);
+        // 下电复位：下次上电第一次稳定档位只建基线
+        gs = gm.offer(3250, "0", PowerStateMachine.OFF);
+        check("gear power OFF resets", "".equals(gs.stable) && !gs.changed, "stable=" + gs.stable);
+        gs = gm.offer(3500, "3", PowerStateMachine.ON);
+        check("gear after power ON baseline P no event", gs.baseline && gs.event == null && "P".equals(gs.stable), "stable=" + gs.stable);
+
+        // 调度器：独立开关
+        Rig gr = new Rig(false);
+        gr.offer(0, "2", "0", "0");
+        gr.offer(250, "2", "0", "0");
+        gr.offer(500, "2", "0", "0");
+        GearStateMachine g2 = new GearStateMachine();
+        GearStateMachine.Step s1 = g2.offer(0, "3", PowerStateMachine.ON);
+        VehicleSoundScheduler.Action ga = gr.sched.onGear(s1, true, false);
+        check("gear baseline never plays", !ga.isPlay(), "a=" + ga);
+        GearStateMachine.Step s2 = g2.offer(250, "4", PowerStateMachine.ON);
+        g2.offer(1000, "4", PowerStateMachine.ON);
+        GearStateMachine.Step s3 = g2.offer(1250, "4", PowerStateMachine.ON);
+        ga = gr.sched.onGear(s3, false, false);
+        check("gear switch off -> no play", !ga.isPlay() && "gear_disabled".equals(ga.reason), "a=" + ga);
+        ga = gr.sched.onGear(s3, true, false);
+        check("gear switch on -> PLAY_GEAR", VehicleSoundScheduler.PLAY_GEAR.equals(ga.type) && "gear_R".equals(ga.reason), "a=" + ga);
+        ga = gr.sched.onGear(s3, true, true);
+        check("gear channel busy -> dropped", !ga.isPlay() && "busy".equals(ga.reason), "a=" + ga);
 
         System.out.println("\n[2] 回放实车 CSV");
         String base = args.length > 0 ? args[0] : "test/fixtures";

@@ -28,6 +28,7 @@ rm -rf "$VS_OUT"; mkdir -p "$VS_OUT"
     "$ROOT/src/com/car/talk/PowerStateMachine.java" \
     "$ROOT/src/com/car/talk/IgnitionStateMachine.java" \
     "$ROOT/src/com/car/talk/IgnitionEventRouter.java" \
+    "$ROOT/src/com/car/talk/GearStateMachine.java" \
     "$ROOT/src/com/car/talk/VehicleSoundScheduler.java" \
     "$ROOT/test/VehicleSoundCheck.java"
 "$JDK/bin/java" -cp "$VS_OUT" VehicleSoundCheck "$ROOT/test/fixtures"

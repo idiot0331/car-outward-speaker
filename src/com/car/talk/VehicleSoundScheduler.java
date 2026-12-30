@@ -30,6 +30,7 @@ public final class VehicleSoundScheduler {
     public static final String NONE = "NONE";
     public static final String PLAY_START = "PLAY_START";
     public static final String PLAY_STOP = "PLAY_STOP";
+    public static final String PLAY_GEAR = "PLAY_GEAR";
 
     public static final class Action {
         public final String type;
@@ -40,7 +41,9 @@ public final class VehicleSoundScheduler {
             this.reason = reason;
         }
 
-        public boolean isPlay() { return PLAY_START.equals(type) || PLAY_STOP.equals(type); }
+        public boolean isPlay() {
+            return PLAY_START.equals(type) || PLAY_STOP.equals(type) || PLAY_GEAR.equals(type);
+        }
 
         @Override public String toString() { return type + (reason.length() == 0 ? "" : "(" + reason + ")"); }
     }
@@ -100,5 +103,17 @@ public final class VehicleSoundScheduler {
             return channelBusy ? BUSY : new Action(PLAY_START, "ignite_on");
         }
         return IDLE;
+    }
+
+    /**
+     * 档位音效：稳定档位变化（非基线）且该档位独立开关打开时触发。
+     * 每个档位一个独立开关，由调用方从设置里读出 enabled 传入。
+     * 通道忙时丢弃本次，不排队。
+     */
+    public Action onGear(GearStateMachine.Step step, boolean enabled, boolean channelBusy) {
+        if (step == null || !step.changed || step.baseline) return IDLE;
+        if (!enabled) return new Action(NONE, "gear_disabled");
+        if (channelBusy) return BUSY;
+        return new Action(PLAY_GEAR, "gear_" + step.stable);
     }
 }

@@ -57,7 +57,13 @@ function state() {
     settings: { ball: true, autostart: false, theme: "mint", mode: "qnx" },
     vs: { enabled: true, start_id: "snd_a1", stop_id: "snd_a2", running: true,
           ignition: "ON_IGNITED", power_stable: 2, pending: false,
-          last_kind: "start", last_result: "ok", last_ms: 1200 },
+          last_kind: "start", last_result: "ok", last_ms: 1200,
+          gear: "P", gear_raw: "3",
+          gears: {
+            P: { id: "snd_a1", on: true }, R: { id: "snd_a2", on: true },
+            N: { id: "snd_a3", on: false }, D: { id: "snd_a4", on: true },
+            M: { id: "", on: false }
+          } },
     volume: 5, speed_kmh: 8, trigger_count: 12, last_mode: "snd_a1",
     avas: { suppressed: false, in_band: true, speed_min: 0, speed_max: 20 },
     last_run: { label: "请系好安全带", checksum: "103569613", ms: 2860 },

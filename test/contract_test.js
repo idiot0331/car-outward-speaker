@@ -55,7 +55,7 @@ check(lack.length === 0, "renderState 读的字段原生都给了",
 /* ---------- 3. 嵌套对象字段（settings / avas / upload / last_run） ---------- */
 const nested = [
   ["settings", ["ball", "autostart", "theme", "mode"]],
-  ["vs", ["enabled", "start_id", "stop_id", "ignition", "running"]],
+  ["vs", ["enabled", "start_id", "stop_id", "ignition", "running", "gear", "gears"]],
   ["avas", ["suppressed"]],
   ["upload", ["on", "url", "port", "count", "qr", "reason"]],
   ["last_run", ["label", "checksum", "ms"]],
@@ -80,6 +80,18 @@ check(/vs_start_id/.test(html) && /vs_stop_id/.test(html) && /vs_enabled/.test(h
   "页面提交 vs_enabled / vs_start_id / vs_stop_id");
 check(host.includes('K_ENABLED') && host.includes('K_START_ID') && host.includes('K_STOP_ID'),
   "TalkHost 读同一组车辆音效键名");
+/* 档位音效：5 个档位各自独立开关 + 绑定，页面/原生键名一致 */
+check(/vsGearList/.test(html) && /renderGearSounds/.test(html) && /data-gear-toggle/.test(html),
+  "车辆音效弹层包含档位音效列表与独立开关");
+check(/vs_gear_/.test(html) && /_on/.test(html) && /_id/.test(html),
+  "页面提交 vs_gear_<档位>_on / _id");
+const vsMon = fs.readFileSync(path.join(ROOT, "src/com/car/talk/VehicleSoundMonitor.java"), "utf8");
+check(/K_GEAR_PREFIX/.test(vsMon) && /gearOnKey/.test(vsMon) && /gearIdKey/.test(vsMon)
+      && /gearOnKey/.test(host) && /gearIdKey/.test(host),
+  "TalkHost 与监视器使用同一组档位音效键名");
+check(/GearStateMachine/.test(host) && /GearStateMachine/.test(
+  fs.readFileSync(path.join(ROOT, "src/com/car/talk/VehicleSoundMonitor.java"), "utf8")),
+  "档位状态机接入监视器与播放");
 check(/VehicleSoundService/.test(manifest), "Manifest 注册 VehicleSoundService");
 check(/VehicleSoundService\.sync/.test(board) && /VehicleSoundService/.test(board),
   "BoardActivity 接入车辆音效前台服务");

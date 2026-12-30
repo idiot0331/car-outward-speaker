@@ -612,8 +612,13 @@ public class TalkHost implements VehicleSoundMonitor.Listener, VehicleSoundMonit
     }
 
     @Override public void onVehicleSoundAction(final String actionType, String reason) {
-        final String kind = VehicleSoundScheduler.PLAY_START.equals(actionType) ? "start"
-                : (VehicleSoundScheduler.PLAY_STOP.equals(actionType) ? "stop" : "");
+        final String kind;
+        if (VehicleSoundScheduler.PLAY_START.equals(actionType)) kind = "start";
+        else if (VehicleSoundScheduler.PLAY_STOP.equals(actionType)) kind = "stop";
+        else if (VehicleSoundScheduler.PLAY_GEAR.equals(actionType)) {
+            /* reason = "gear_P" / "gear_R" ... */
+            kind = reason != null && reason.startsWith("gear_") ? reason.substring(5) : "";
+        } else kind = "";
         if (kind.length() == 0) return;
         /* 回调在监视器采样线程：不能在里面阻塞 QNX 上传，另起线程播。 */
         new Thread(new Runnable() {
@@ -632,7 +637,10 @@ public class TalkHost implements VehicleSoundMonitor.Listener, VehicleSoundMonit
      *   - 复用同一条 QNX 车外通道与音量归一化；演练模式走 LocalSpeaker。
      */
     public String playVehicleSound(String kind) {
-        String key = "start".equals(kind) ? VehicleSoundMonitor.K_START_ID : VehicleSoundMonitor.K_STOP_ID;
+        String key;
+        if ("start".equals(kind)) key = VehicleSoundMonitor.K_START_ID;
+        else if ("stop".equals(kind)) key = VehicleSoundMonitor.K_STOP_ID;
+        else key = VehicleSoundMonitor.gearIdKey(kind);
         String id = sp.getString(key, "");
         SoundLib.Sound snd = lib.byId(id);
         if (snd == null) {
@@ -698,6 +706,16 @@ public class TalkHost implements VehicleSoundMonitor.Listener, VehicleSoundMonit
         o.put("last_kind", vsLastKind);
         o.put("last_result", vsLastResult);
         o.put("last_ms", vsLastMs);
+        o.put("gear", m == null ? "" : m.lastGear());
+        o.put("gear_raw", m == null ? "" : m.lastGearRaw());
+        JSONObject gears = new JSONObject();
+        for (String g : GearStateMachine.GEARS) {
+            JSONObject go = new JSONObject();
+            go.put("id", sp.getString(VehicleSoundMonitor.gearIdKey(g), ""));
+            go.put("on", sp.getBoolean(VehicleSoundMonitor.gearOnKey(g), false));
+            gears.put(g, go);
+        }
+        o.put("gears", gears);
         return o;
     }
 
@@ -1178,6 +1196,15 @@ public class TalkHost implements VehicleSoundMonitor.Listener, VehicleSoundMonit
         if (body.has(VehicleSoundMonitor.K_STOP_ID)) {
             String id = body.optString(VehicleSoundMonitor.K_STOP_ID, "");
             e.putString(VehicleSoundMonitor.K_STOP_ID, lib.byId(id) == null ? "" : id);
+        }
+        for (String g : GearStateMachine.GEARS) {
+            String idKey = VehicleSoundMonitor.gearIdKey(g);
+            String onKey = VehicleSoundMonitor.gearOnKey(g);
+            if (body.has(idKey)) {
+                String id = body.optString(idKey, "");
+                e.putString(idKey, lib.byId(id) == null ? "" : id);
+            }
+            if (body.has(onKey)) e.putBoolean(onKey, body.optBoolean(onKey));
         }
         e.apply();
         if (vsChanged) VehicleSoundService.sync(app, vsNow);
