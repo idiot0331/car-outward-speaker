@@ -175,6 +175,16 @@ public class BoardActivity extends Activity {
                             Log.w(TAG, "VS sim " + kind + " result=" + host.playVehicleSound(kind));
                         }
                     }, "vs-sim").start();
+                } else if (test.startsWith("vs:loop:R:")) {
+                    /* vs:loop:R:on / vs:loop:R:off */
+                    org.json.JSONObject b = new org.json.JSONObject();
+                    String v = test.substring("vs:loop:R:".length());
+                    b.put(VehicleSoundMonitor.gearLoopKey("R"), "on".equals(v) || "true".equals(v));
+                    org.json.JSONObject req = new org.json.JSONObject();
+                    req.put("id", 96); req.put("path", "/api/settings"); req.put("body", b);
+                    Log.w(TAG, "VS test " + host.call(req.toString()));
+                } else if ("vs:loop:state".equals(test)) {
+                    Log.w(TAG, "VS loop running=" + host.isRLoopRunning());
                 } else if (test.startsWith("vs:sim:gear:")) {
                     final String gear = test.substring("vs:sim:gear:".length());
                     new Thread(new Runnable() {

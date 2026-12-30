@@ -25,6 +25,9 @@ echo "=== 车辆音效 状态机 / 调度器 离线自检 ==="
 VS_OUT="$ROOT/build/vs-offline"
 rm -rf "$VS_OUT"; mkdir -p "$VS_OUT"
 "$JDK/bin/javac" -source 8 -target 8 -nowarn -d "$VS_OUT" \
+    "$ROOT/test/android/util/Log.java" \
+    "$ROOT/src/com/car/talk/ChannelConfig.java" \
+    "$ROOT/src/com/car/talk/QnxClient.java" \
     "$ROOT/src/com/car/talk/PowerStateMachine.java" \
     "$ROOT/src/com/car/talk/IgnitionStateMachine.java" \
     "$ROOT/src/com/car/talk/IgnitionEventRouter.java" \

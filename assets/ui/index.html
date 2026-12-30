@@ -401,7 +401,7 @@
   .vsgearsep{font-size:var(--fs-s);color:#9fc4bd;letter-spacing:.08em;padding:4px 2px 0}
   .vsgearsep small{color:var(--muted);letter-spacing:0;margin-left:6px}
   .vsgearlist{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .vsgear{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;
+  .vsgear{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;
           border:1px solid var(--line-soft);background:rgba(8,20,24,.55)}
   .vsgear .gname{flex:none;width:64px;font-size:var(--fs-m);font-weight:600}
   .vsgear .gname small{display:block;font-size:var(--fs-s);color:var(--muted);font-weight:400}
@@ -412,6 +412,11 @@
                 background:rgba(var(--accent-rgb),.1)}
   .vsgear .gbtn:hover{background:rgba(var(--accent-rgb),.2)}
   .vsgear .gtoggle{--h:26px;--w:46px}
+  .vsgear .gloop{flex:1 1 100%;display:flex;align-items:center;justify-content:space-between;
+                 margin-top:9px;padding-top:8px;border-top:1px solid var(--line-soft);
+                 font-size:var(--fs-s);color:var(--muted)}
+  .vsgear .gloop span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .vsgear .gloop .gtoggle{--h:26px;--w:46px}
 
   /* 上传卡 */
   .upbox{border:1px solid var(--line-soft);border-radius:12px;padding:13px;background:rgba(8,20,24,.5)}
@@ -662,7 +667,7 @@
                      padding:clamp(6px,.8vh,14px) clamp(12px,1.8vh,24px);
                      border-radius:1vh;border-radius:clamp(8px,1vh,14px);min-height:4.2vh}
     .vs-sheet-box{width:92vw;width:min(1040px,92vw)}
-    .vs-sheet-body{gap:.9vh;gap:clamp(8px,.9vh,15px)}
+    .vs-sheet-body{gap:.7vh;gap:clamp(6px,.7vh,12px)}
     .vsbigrow{display:flex;align-items:center;gap:1.2vh;gap:clamp(10px,1.2vh,20px);
                padding:1.2vh;padding:clamp(9px,1.2vh,20px) clamp(14px,1.8vh,28px);
                border:1px solid var(--line-soft);border-radius:1.4vh;
@@ -682,14 +687,16 @@
     .vsbigstatus{font-size:var(--fs-s);color:var(--muted);padding:.4vh 1vh}
     .vsgearsep{font-size:var(--fs-s);padding:.6vh 1vh 0}
     .vsgearlist{grid-template-columns:1fr 1fr;gap:.9vh;gap:clamp(7px,.9vh,15px)}
-    .vsgear{padding:1.1vh 1.4vh;padding:clamp(8px,1.1vh,18px) clamp(10px,1.4vh,22px);
-             gap:1.1vh;gap:clamp(8px,1.1vh,16px);border-radius:1.2vh;border-radius:clamp(10px,1.2vh,18px)}
+    .vsgear{padding:.65vh 1.4vh;padding:clamp(5px,.65vh,12px) clamp(10px,1.4vh,22px);
+             gap:1vh;gap:clamp(7px,1vh,14px);border-radius:1.2vh;border-radius:clamp(10px,1.2vh,18px)}
     .vsgear .gname{width:9vh;font-size:var(--fs-m)}
     .vsgear .gcur{font-size:var(--fs-s)}
     .vsgear .gbtn{font-size:var(--fs-s);padding:.8vh 1.4vh;
                   padding:clamp(6px,.8vh,14px) clamp(10px,1.4vh,22px);
                   border-radius:1vh;border-radius:clamp(8px,1vh,14px)}
     .vsgear .gtoggle{--h:3.6vh;--w:6.8vh}
+    .vsgear .gloop{margin-top:.4vh;padding-top:.45vh;font-size:var(--fs-s)}
+    .vsgear .gloop .gtoggle{--h:3.6vh;--w:6.8vh}
     .vrpanel{padding:1.2vh;padding:clamp(7px,1.2vh,14px) clamp(9px,1.4vh,17px);
              border-radius:1.2vh;border-radius:clamp(8px,1.2vh,14px)}
     .vrrow{font-size:var(--fs-s);}
@@ -1637,11 +1644,19 @@ function renderGearSounds(v) {
     const it = gears[g] || {};
     const on = !!it.on;
     const cur = v.gear === g ? "当前档位" : "";
+    const loopOn = !!it.loop;
+    const loopRun = g === "R" && v.loop_running;
+    /* R 档额外加一个「循环播放」独立开关：总开关 + R 档音效开关 + 循环开关都开才循环 */
+    const loopRow = g === "R" ? `<div class="gloop">
+        <span>循环播放${loopRun ? " · 循环中" : ""}</span>
+        <div class="toggle gtoggle${loopOn ? " on" : ""}" data-gear-loop="${g}" role="switch" tabindex="0" aria-checked="${loopOn}"></div>
+      </div>` : "";
     return `<div class="vsgear" data-gear="${g}">
       <div class="gname">${g}<small>${zh}</small></div>
       <div class="gcur">${esc(vsName(it.id))}${cur ? " · " + cur : ""}</div>
       <button type="button" class="gbtn" data-gear-pick="${g}">选择</button>
       <div class="toggle gtoggle${on ? " on" : ""}" data-gear-toggle="${g}" role="switch" tabindex="0" aria-checked="${on}"></div>
+      ${loopRow}
     </div>`;
   }).join("");
   box.querySelectorAll("[data-gear-pick]").forEach(el => {
@@ -1652,6 +1667,13 @@ function renderGearSounds(v) {
       const g = el.dataset.gearToggle;
       const on = !el.classList.contains("on");
       await vsSet({ ["vs_gear_" + g.toLowerCase() + "_on"]: on }, g + " 档音效" + (on ? "已开启" : "已关闭"));
+    };
+  });
+  box.querySelectorAll("[data-gear-loop]").forEach(el => {
+    el.onclick = async () => {
+      const g = el.dataset.gearLoop;
+      const on = !el.classList.contains("on");
+      await vsSet({ ["vs_gear_" + g.toLowerCase() + "_loop"]: on }, g + " 档循环播放" + (on ? "已开启" : "已关闭"));
     };
   });
 }

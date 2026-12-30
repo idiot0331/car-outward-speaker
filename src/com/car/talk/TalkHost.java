@@ -606,12 +606,23 @@ public class TalkHost implements VehicleSoundMonitor.Listener, VehicleSoundMonit
 
     boolean vsEnabled() { return sp.getBoolean(VehicleSoundMonitor.K_ENABLED, false); }
 
-    /** 通道是否正被 PTT / 手动播放占用。监视器采样线程调用。 */
+    /** R 档循环音效是否正在循环（锁定通道，PTT/手动播放/其他车辆音效都不抢占）。 */
+    private volatile boolean rLoopRunning = false;
+    private volatile boolean rLoopStop = false;
+    private volatile Thread rLoopThread;
+    private volatile int rLoopCount = 0;
+    private final Object rLoopLock = new Object();
+
+    public boolean isRLoopRunning() { return rLoopRunning; }
+
+    /** 通道是否正被 PTT / 手动播放 / R 档循环占用。监视器采样线程调用。 */
     @Override public boolean isChannelBusy() {
-        return !"IDLE".equals(state) || sessionOpen || BallTalk.isLive();
+        return !"IDLE".equals(state) || sessionOpen || BallTalk.isLive() || rLoopRunning;
     }
 
     @Override public void onVehicleSoundAction(final String actionType, String reason) {
+        if ("LOOP_R_START".equals(actionType)) { startRLoop(); return; }
+        if ("LOOP_R_STOP".equals(actionType)) { stopRLoop(); return; }
         final String kind;
         if (VehicleSoundScheduler.PLAY_START.equals(actionType)) kind = "start";
         else if (VehicleSoundScheduler.PLAY_STOP.equals(actionType)) kind = "stop";
@@ -626,6 +637,94 @@ public class TalkHost implements VehicleSoundMonitor.Listener, VehicleSoundMonit
         }, "cartalk-vs-" + kind).start();
     }
 
+    /** R 档循环开始：后台线程循环播放 vs_gear_r_id；退出 R 档/开关关闭/出错重试都由线程处理。 */
+    private void startRLoop() {
+        synchronized (rLoopLock) {
+            if (rLoopRunning) return;
+            rLoopRunning = true;
+            rLoopStop = false;
+            rLoopCount = 0;
+        }
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() { rLoopRun(); }
+        }, "cartalk-r-loop");
+        rLoopThread = t;
+        t.start();
+        Log.w(TAG, "R 档循环 开始");
+    }
+
+    private void rLoopRun() {
+        try {
+            while (!rLoopStop) {
+                if (!rLoopWanted()) break;
+                String id = sp.getString(VehicleSoundMonitor.gearIdKey("R"), "");
+                SoundLib.Sound snd = lib.byId(id);
+                if (snd == null) {
+                    vsLastKind = "R"; vsLastResult = "no_sound"; vsLastMs = System.currentTimeMillis();
+                    Log.w(TAG, "R 档循环：未绑定音效，退出");
+                    break;
+                }
+                byte[] pcm = normalize(snd.pcm, WavUtil.volumeLevel / 10.0, 1.0);
+                byte[] wav = WavUtil.pcmToWav(pcm, RATE);
+                if (QNX.equals(mode)) {
+                    QnxClient q = null;
+                    int pid = -1;
+                    try {
+                        q = new QnxClient();
+                        q.connect();
+                        q.drainInput();
+                        q.upload(wav, QnxClient.loopRemote(), null);
+                        while (!rLoopStop && rLoopWanted()) {
+                            pid = q.startLoopWave(QnxClient.loopRemote());
+                            rLoopCount++;
+                            while (!rLoopStop && rLoopWanted()
+                                    && q.isLoopWaveAlive(pid, 200)) { /* 等这一遍播完 */ }
+                            if (rLoopStop || !rLoopWanted()) break;
+                            /* wave 自然结束：立即开始下一遍，尽量无缝 */
+                        }
+                    } catch (Throwable e) {
+                        Log.w(TAG, "R 档循环异常，2s 后重试: " + e);
+                    } finally {
+                        try { if (q != null && pid > 0) q.stopLoopWave(pid); } catch (Throwable ignore) { }
+                        if (q != null) q.close();
+                    }
+                } else {
+                    /* 演练模式：LocalSpeaker 循环，200ms 检查一次是否该停 */
+                    try {
+                        while (!rLoopStop && rLoopWanted()) {
+                            LocalSpeaker.playOnce(pcm, RATE);
+                            rLoopCount++;
+                        }
+                    } catch (Throwable e) { Log.w(TAG, "R 档循环（演练）异常: " + e); }
+                }
+                if (rLoopStop || !rLoopWanted()) break;
+                /* 失败或中断：保持 R 档且开关仍开时每 2 秒重试 */
+                try { Thread.sleep(2000L); } catch (InterruptedException e) { break; }
+            }
+        } finally {
+            synchronized (rLoopLock) { rLoopRunning = false; }
+            vsLastKind = "R"; vsLastResult = "loop_end"; vsLastMs = System.currentTimeMillis();
+            Log.w(TAG, "R 档循环 结束 count=" + rLoopCount);
+        }
+    }
+
+    /** 是否仍应继续循环：总开关 + R 档开关 + 循环开关都开，且稳定档位仍是 R。 */
+    private boolean rLoopWanted() {
+        VehicleSoundMonitor m = VehicleSoundMonitor.peek();
+        return sp.getBoolean(VehicleSoundMonitor.K_ENABLED, false)
+                && sp.getBoolean(VehicleSoundMonitor.gearOnKey("R"), false)
+                && sp.getBoolean(VehicleSoundMonitor.gearLoopKey("R"), false)
+                && m != null && "R".equals(m.lastGear());
+    }
+
+    /** 退出 R 档 / 关闭开关 / 服务停止：立即终止循环（线程 200ms 内 kill 掉 wave 并退出）。 */
+    void stopRLoop() {
+        rLoopStop = true;
+        Thread t = rLoopThread;
+        if (t != null) { try { t.join(1500L); } catch (InterruptedException ignore) { } }
+        Log.w(TAG, "R 档循环 停止请求");
+    }
+
     @Override public void onVehicleState(String ignition, int powerStable, String engineRaw, String readyRaw) {
         /* 采样线程只更新缓存，stateJson 会读 VehicleSoundMonitor 的 volatile 字段。 */
     }
@@ -637,6 +736,11 @@ public class TalkHost implements VehicleSoundMonitor.Listener, VehicleSoundMonit
      *   - 复用同一条 QNX 车外通道与音量归一化；演练模式走 LocalSpeaker。
      */
     public String playVehicleSound(String kind) {
+        if (rLoopRunning) {
+            vsLastKind = kind; vsLastResult = "busy"; vsLastMs = System.currentTimeMillis();
+            Log.w(TAG, "车辆音效 " + kind + " R 档循环中，通道已锁定");
+            return "busy";
+        }
         String key;
         if ("start".equals(kind)) key = VehicleSoundMonitor.K_START_ID;
         else if ("stop".equals(kind)) key = VehicleSoundMonitor.K_STOP_ID;
@@ -713,17 +817,22 @@ public class TalkHost implements VehicleSoundMonitor.Listener, VehicleSoundMonit
             JSONObject go = new JSONObject();
             go.put("id", sp.getString(VehicleSoundMonitor.gearIdKey(g), ""));
             go.put("on", sp.getBoolean(VehicleSoundMonitor.gearOnKey(g), false));
+            if ("R".equals(g)) go.put("loop", sp.getBoolean(VehicleSoundMonitor.gearLoopKey(g), false));
             gears.put(g, go);
         }
         o.put("gears", gears);
+        o.put("loop_running", rLoopRunning);
+        o.put("loop_count", rLoopCount);
         return o;
     }
 
 
     private JSONObject doPlay(String content) throws Exception {
         if (!enabled) return errObj("喊话音效已关闭");
+        if (rLoopRunning) return errObj("R 档循环音效播放中，退出 R 档后再手动播放");
 
         synchronized (playLock) {
+            if (rLoopRunning) return errObj("R 档循环音效播放中，退出 R 档后再手动播放");
             if (!"IDLE".equals(state)) return errObj("上一次喊话尚未恢复现场");
 
             byte[] wav, pcm;
@@ -894,6 +1003,7 @@ public class TalkHost implements VehicleSoundMonitor.Listener, VehicleSoundMonit
 
     private JSONObject doSessionStart() throws Exception {
         if (!enabled) return errObj("喊话音效已关闭");
+        if (rLoopRunning) return errObj("R 档循环音效播放中，退出 R 档后再按住说话");
         if (sessionOpen) return errObj("已有一个喊话会话在进行");
 
         state = "MUTE_PREP";
@@ -1205,6 +1315,8 @@ public class TalkHost implements VehicleSoundMonitor.Listener, VehicleSoundMonit
                 e.putString(idKey, lib.byId(id) == null ? "" : id);
             }
             if (body.has(onKey)) e.putBoolean(onKey, body.optBoolean(onKey));
+            String loopKey = VehicleSoundMonitor.gearLoopKey(g);
+            if (body.has(loopKey)) e.putBoolean(loopKey, body.optBoolean(loopKey));
         }
         e.apply();
         if (vsChanged) VehicleSoundService.sync(app, vsNow);

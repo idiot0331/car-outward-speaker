@@ -27,6 +27,8 @@ public final class VehicleSoundMonitor {
     public static final String K_GEAR_PREFIX = "vs_gear_";
     public static final String K_GEAR_ID_SUFFIX = "_id";
     public static final String K_GEAR_ON_SUFFIX = "_on";
+    /** R 档循环播放开关（vs_gear_r_loop）；只有总开关、R 档开关、循环开关都开且已绑定时才循环。 */
+    public static final String K_GEAR_LOOP_SUFFIX = "_loop";
     public static final String K_PENDING = "pending_start_sound";
     public static final String K_FROM_BOOT = "vs_from_boot";
 
@@ -49,6 +51,9 @@ public final class VehicleSoundMonitor {
     }
     public static String gearOnKey(String gear) {
         return K_GEAR_PREFIX + gear.toLowerCase(java.util.Locale.US) + K_GEAR_ON_SUFFIX;
+    }
+    public static String gearLoopKey(String gear) {
+        return K_GEAR_PREFIX + gear.toLowerCase(java.util.Locale.US) + K_GEAR_LOOP_SUFFIX;
     }
 
     /** TalkHost 实现这个接口，让监视器在采样线程里问「通道现在能不能播」。 */
@@ -75,6 +80,7 @@ public final class VehicleSoundMonitor {
     private volatile String lastReason = "";
     private volatile String lastGear = "";
     private volatile String lastGearRaw = "";
+    private volatile boolean lastRLoop = false;
 
     private VehicleSoundMonitor(Context ctx) {
         this.app = ctx.getApplicationContext();
@@ -99,6 +105,7 @@ public final class VehicleSoundMonitor {
             return;
         }
         running = true;
+        lastRLoop = false;
         router = new IgnitionEventRouter();
         gearMachine = new GearStateMachine();
         scheduler = new VehicleSoundScheduler(new VehicleSoundScheduler.PendingStore() {
@@ -119,6 +126,15 @@ public final class VehicleSoundMonitor {
         running = false;
         if (thread != null) { thread.interrupt(); thread = null; }
         client.disconnect();
+        /* 监视停止时若正处于 R 档循环，立即通知停止（循环线程不可无人看管）。 */
+        if (lastRLoop) {
+            lastRLoop = false;
+            Listener l = listener;
+            if (l != null) {
+                try { l.onVehicleSoundAction("LOOP_R_STOP", "monitor_stop"); }
+                catch (Throwable ignore) { }
+            }
+        }
         Log.w(TAG, "监视停止");
     }
 
@@ -131,6 +147,7 @@ public final class VehicleSoundMonitor {
     public String lastReason() { return lastReason; }
     public String lastGear() { return lastGear; }
     public String lastGearRaw() { return lastGearRaw; }
+    public boolean isRLoop() { return lastRLoop; }
     public boolean pending() { return sp.getBoolean(K_PENDING, false); }
 
     private void loop(boolean fromBoot) {
@@ -193,16 +210,34 @@ public final class VehicleSoundMonitor {
                     Log.w(TAG, "gear t=" + (now - t0) + " raw=" + gr + " stable=" + gs.stable
                             + " held=" + gs.heldMs + "ms");
                 }
+                /* R 档循环开关：总开关 + R 档开关 + 循环开关都开才循环；退出 R 档立即停。
+                   这两件事是状态变化，不等 gs.changed（档位稳定后开关可能在设置里被改）。 */
+                boolean rLoop = sp.getBoolean(K_ENABLED, false)
+                        && "R".equals(gs.stable)
+                        && sp.getBoolean(gearOnKey("R"), false)
+                        && sp.getBoolean(gearLoopKey("R"), false);
+                if (rLoop != lastRLoop) {
+                    lastRLoop = rLoop;
+                    lastAction = rLoop ? "LOOP_R_START" : "LOOP_R_STOP";
+                    lastReason = rLoop ? "r_loop_on" : "r_loop_off";
+                    Log.w(TAG, "ACTION " + lastAction + " gear=" + gs.stable);
+                    if (l != null) {
+                        try { l.onVehicleSoundAction(lastAction, lastReason); }
+                        catch (Throwable t) { Log.w(TAG, "listener 异常: " + t); }
+                    }
+                }
                 if (gs.changed && !gs.baseline) {
                     boolean gearOn = sp.getBoolean(gearOnKey(gs.stable), false);
-                    VehicleSoundScheduler.Action ga = scheduler.onGear(gs, gearOn, busy);
-                    if (!VehicleSoundScheduler.NONE.equals(ga.type)) {
-                        lastAction = ga.type;
-                        lastReason = ga.reason;
-                        Log.w(TAG, "ACTION " + ga + " gear=" + gs.stable);
-                        if (l != null) {
-                            try { l.onVehicleSoundAction(ga.type, ga.reason); }
-                            catch (Throwable t) { Log.w(TAG, "listener 异常: " + t); }
+                    if (!(rLoop && "R".equals(gs.stable))) {
+                        VehicleSoundScheduler.Action ga = scheduler.onGear(gs, gearOn, busy);
+                        if (!VehicleSoundScheduler.NONE.equals(ga.type)) {
+                            lastAction = ga.type;
+                            lastReason = ga.reason;
+                            Log.w(TAG, "ACTION " + ga + " gear=" + gs.stable);
+                            if (l != null) {
+                                try { l.onVehicleSoundAction(ga.type, ga.reason); }
+                                catch (Throwable t) { Log.w(TAG, "listener 异常: " + t); }
+                            }
                         }
                     }
                 }

@@ -22,6 +22,16 @@ import java.util.Map;
 public final class VehicleSoundCheck {
     private static int pass = 0, fail = 0;
 
+    /**
+     * R 档循环纯逻辑规则（与 TalkHost / VehicleSoundMonitor 中的实现保持一致）：
+     * 总开关 && R 档音效开关 && 循环开关 && 已绑定音效 && 稳定档位 == R。
+     * 抽成静态函数便于离线测试三种开关的组合。
+     */
+    static boolean rLoopWanted(boolean vsEnabled, String stableGear, boolean rGearOn,
+                               boolean rLoopOn, boolean rBound) {
+        return vsEnabled && "R".equals(stableGear) && rGearOn && rLoopOn && rBound;
+    }
+
     private static void check(String name, boolean ok, String detail) {
         if (ok) { pass++; System.out.println("[PASS] " + name + (detail.isEmpty() ? "" : " — " + detail)); }
         else { fail++; System.out.println("[FAIL] " + name + (detail.isEmpty() ? "" : " — " + detail)); }
@@ -199,6 +209,35 @@ public final class VehicleSoundCheck {
         ga = gr.sched.onGear(s3, true, true);
         check("gear channel busy -> dropped", !ga.isPlay() && "busy".equals(ga.reason), "a=" + ga);
 
+        System.out.println("\n[1c] R 档循环开关组合与 QNX 循环命令");
+        check("R loop all on -> loop", rLoopWanted(true, "R", true, true, true), "");
+        check("R loop vs off -> no loop", !rLoopWanted(false, "R", true, true, true), "");
+        check("R loop gear off -> no loop", !rLoopWanted(true, "R", false, true, true), "");
+        check("R loop switch off -> no loop", !rLoopWanted(true, "R", true, false, true), "");
+        check("R loop unbound -> no loop", !rLoopWanted(true, "R", true, true, false), "");
+        check("D gear even with loop on -> no loop", !rLoopWanted(true, "D", true, true, true), "");
+        check("P gear -> no loop", !rLoopWanted(true, "P", true, true, true), "");
+        check("R loop exited R -> stops", !rLoopWanted(true, "N", true, true, true), "");
+
+        // QNX 循环 shell 命令：语法与标记（不依赖 QNX，仅检查构造与 sh -n）
+        String ls = com.car.talk.QnxClient.buildLoopStartCommand("/usr/nfs_share/common/car_talk_loop_r.wav", 7);
+        check("loop start command has loop mark", ls.contains("CT\"\"LOOP_\"\"7_$!"), ls);
+        check("loop start command has wave args", ls.contains("/bin/wave " + com.car.talk.QnxClient.WAVE_ARGS), ls);
+        String la = com.car.talk.QnxClient.buildLoopAliveCommand(1234, 8, 4);
+        check("loop alive command has ALIVE/DEAD marks", la.contains("CT\"\"ALIVE_\"\"8") && la.contains("CT\"\"DEAD_\"\"8"), la);
+        String lt = com.car.talk.QnxClient.buildLoopStopCommand(1234, 9);
+        check("loop stop command kills pid", lt.contains("kill 1234") && lt.contains("CT\"\"STOP_\"\"9"), lt);
+        check("loop uses own wav, not car_talk.wav", "/car_talk_loop_r.wav".equals(
+                com.car.talk.QnxClient.loopRemote().substring(com.car.talk.QnxClient.loopRemote().lastIndexOf('/'))), com.car.talk.QnxClient.loopRemote());
+        // 用本机 sh -n 做语法检查（QNX 是 POSIX sh，语法兼容；kill -0 也能跑）
+        for (String[] pair : new String[][]{
+                {"start", ls}, {"alive", la}, {"stop", lt}}) {
+            Process pr = new ProcessBuilder("sh", "-n", "-c", pair[1]).redirectErrorStream(true).start();
+            String out = readAll(pr.getInputStream());
+            int code = pr.waitFor();
+            check("loop " + pair[0] + " command sh -n syntax", code == 0, "exit=" + code + " " + out);
+        }
+
         System.out.println("\n[2] 回放实车 CSV");
         String base = args.length > 0 ? args[0] : "test/fixtures";
         if (!base.endsWith("/")) base += "/";
@@ -287,5 +326,13 @@ public final class VehicleSoundCheck {
         }
         out.add(sb.toString());
         return out.toArray(new String[0]);
+    }
+
+    private static String readAll(java.io.InputStream in) throws Exception {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        byte[] b = new byte[1024];
+        int n;
+        while ((n = in.read(b)) > 0) o.write(b, 0, n);
+        return new String(o.toByteArray(), "UTF-8");
     }
 }

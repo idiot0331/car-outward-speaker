@@ -294,6 +294,75 @@ public class QnxClient {
     }
 
     /**
+     * 循环播放：后台启动一次 wave 并返回其 PID（供 stopLoopWave 立即终止）。
+     * 只用于车辆音效的 R 档循环；不 slay 任何系统进程，只 kill 自己启动的 wave PID。
+     */
+    public int startLoopWave(String remote) throws IOException {
+        int n = ++uploadSeq;
+        String mark = "CTLOOP_" + n + "_";
+        resetInput();
+        sendLine(buildLoopStartCommand(remote, n));
+        if (!waitFor(mark, 4000)) throw new IOException("wave 启动标记超时");
+        String s = new String(plain.toByteArray(), StandardCharsets.ISO_8859_1);
+        int idx = s.indexOf(mark);
+        int pid = -1;
+        if (idx >= 0) {
+            int i = idx + mark.length();
+            int j = i;
+            while (j < s.length() && Character.isDigit(s.charAt(j))) j++;
+            if (j > i) {
+                try { pid = Integer.parseInt(s.substring(i, j)); } catch (Exception ignore) { }
+            }
+        }
+        if (pid <= 0) throw new IOException("未解析到 wave PID");
+        return pid;
+    }
+
+    /**
+     * 等后台 wave 播完或最多等 waitMs（200ms 粒度），返回是否还活着。
+     * 循环线程每 200ms 调一次，既能无缝接下一遍，也能在退出 R 档时 200ms 内停。
+     */
+    public boolean isLoopWaveAlive(int pid, int waitMs) throws IOException {
+        int n = ++uploadSeq;
+        String mark = "CTALIVE_" + n;
+        int loops = Math.max(1, waitMs / 50);
+        resetInput();
+        sendLine(buildLoopAliveCommand(pid, n, loops));
+        if (!waitFor("CTALIVE_" + n, waitMs + 3000) && !waitFor("CTDEAD_" + n, 200))
+            throw new IOException("wave 存活探测超时");
+        String s = new String(plain.toByteArray(), StandardCharsets.ISO_8859_1);
+        return s.contains("CTALIVE_" + n);
+    }
+
+    /** 立即终止循环中的 wave（只 kill 自己启动的 PID）。 */
+    public void stopLoopWave(int pid) throws IOException {
+        int n = ++uploadSeq;
+        String mark = "CTSTOP_" + n;
+        resetInput();
+        sendLine(buildLoopStopCommand(pid, n));
+        waitFor(mark, 2000);
+    }
+
+    /* 循环播放的 shell 命令构造（抽成纯函数便于离线 sh -n 语法自检）。 */
+    public static String loopRemote() { return SHARE_DIR + "car_talk_loop_r.wav"; }
+
+    public static String buildLoopStartCommand(String remote, int n) {
+        return "/bin/wave " + WAVE_ARGS + " " + remote
+                + " > /dev/null 2>&1 & echo CT\"\"LOOP_\"\"" + n + "_$!";
+    }
+
+    public static String buildLoopAliveCommand(int pid, int n, int loops) {
+        return "i=0; while kill -0 " + pid + " 2>/dev/null && [ $i -lt " + loops
+                + " ]; do sleep 0.05; i=$((i+1)); done; "
+                + "if kill -0 " + pid + " 2>/dev/null; then echo CT\"\"ALIVE_\"\"" + n
+                + "; else echo CT\"\"DEAD_\"\"" + n + "; fi";
+    }
+
+    public static String buildLoopStopCommand(int pid, int n) {
+        return "kill " + pid + " 2>/dev/null; echo CT\"\"STOP_\"\"" + n;
+    }
+
+    /**
      * 播放一次并等到 wave 真正结束（靠 shell 完成标记，不靠 sleep 猜时间）。
      * 标记写成分段引号拼接，命令行回显里不会出现完整的标记串，避免 waitFor 假阳性。
      */

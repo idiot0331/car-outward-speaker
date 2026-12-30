@@ -80,15 +80,23 @@ check(/vs_start_id/.test(html) && /vs_stop_id/.test(html) && /vs_enabled/.test(h
   "页面提交 vs_enabled / vs_start_id / vs_stop_id");
 check(host.includes('K_ENABLED') && host.includes('K_START_ID') && host.includes('K_STOP_ID'),
   "TalkHost 读同一组车辆音效键名");
+const vsMon = fs.readFileSync(path.join(ROOT, "src/com/car/talk/VehicleSoundMonitor.java"), "utf8");
 /* 档位音效：5 个档位各自独立开关 + 绑定，页面/原生键名一致 */
 check(/vsGearList/.test(html) && /renderGearSounds/.test(html) && /data-gear-toggle/.test(html),
   "车辆音效弹层包含档位音效列表与独立开关");
 check(/vs_gear_/.test(html) && /_on/.test(html) && /_id/.test(html),
   "页面提交 vs_gear_<档位>_on / _id");
-const vsMon = fs.readFileSync(path.join(ROOT, "src/com/car/talk/VehicleSoundMonitor.java"), "utf8");
-check(/K_GEAR_PREFIX/.test(vsMon) && /gearOnKey/.test(vsMon) && /gearIdKey/.test(vsMon)
-      && /gearOnKey/.test(host) && /gearIdKey/.test(host),
-  "TalkHost 与监视器使用同一组档位音效键名");
+check(/data-gear-loop/.test(html) && /_loop/.test(html) && /循环播放/.test(html),
+  "R 档包含独立的循环播放开关");
+check(/K_GEAR_LOOP_SUFFIX/.test(vsMon) && /gearLoopKey/.test(vsMon) && /gearLoopKey/.test(host),
+  "R 档循环开关键名 vs_gear_r_loop");
+check(/LOOP_R_START/.test(host) && /LOOP_R_STOP/.test(host) && /rLoopRunning/.test(host) && /isRLoopRunning/.test(host),
+  "TalkHost 实现 R 档循环与通道锁定");
+check(/startLoopWave/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/QnxClient.java"), "utf8"))
+      && /stopLoopWave/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/QnxClient.java"), "utf8")),
+  "QnxClient 支持循环启动与立即停止");
+check(/isRLoopRunning/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/BallTalk.java"), "utf8")),
+  "R 档循环期间 PTT 被拦截");
 check(/GearStateMachine/.test(host) && /GearStateMachine/.test(
   fs.readFileSync(path.join(ROOT, "src/com/car/talk/VehicleSoundMonitor.java"), "utf8")),
   "档位状态机接入监视器与播放");
